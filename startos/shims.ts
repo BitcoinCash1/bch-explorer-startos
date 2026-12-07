@@ -63,14 +63,14 @@ p('/backend/package/api/bitcoin/bitcoin-api.js',
   /if \\(transaction\\.vin\\[0\\]\\.is_coinbase\\) \\{/,
   'if (!transaction.vin || !transaction.vin[0] || transaction.vin[0].is_coinbase) {');
 p('/backend/package/api/bitcoin/bitcoin-api.js',
-  /const prevout = prevoutResolver\\s*\\?\\s*await prevoutResolver\\(vin\\.txid, vin\\.vout\\)\\s*:\\s*\\(await this\\.\\$getRawTransaction\\(vin\\.txid, false, false\\)\\)\\.vout\\[vin\\.vout\\];\\s*vin\\.prevout = prevout;\\s*transaction_utils_1\\.default\\.addInnerScriptsToVin\\(vin\\);\\s*totalIn \\+= prevout\\.value;/,
-  'try { const prevout = prevoutResolver ? await prevoutResolver(vin.txid, vin.vout) : ((tx) => (tx && tx.vout ? tx.vout[vin.vout] : null))(await this.$getRawTransaction(vin.txid, false, false)); vin.prevout = prevout; transaction_utils_1.default.addInnerScriptsToVin(vin); if (prevout && prevout.value != null) totalIn += prevout.value; } catch (eFee) { console.warn("[address-txs] fee-prevout skip", vin.txid, (eFee && eFee.message) || eFee); }');
+  /const prevout = (this\\.getInlinePrevout\\(rawInputs\\[i\\]\\) \\?\\?\\s*)?\\(?prevoutResolver\\s*\\?\\s*await prevoutResolver\\(vin\\.txid, vin\\.vout\\)\\s*:\\s*\\(await this\\.\\$getRawTransaction\\(vin\\.txid, false, false\\)\\)\\.vout\\[vin\\.vout\\]\\)?;\\s*vin\\.prevout = prevout;\\s*transaction_utils_1\\.default\\.addInnerScriptsToVin\\(vin\\);\\s*totalIn \\+= prevout\\.value;/,
+  'try { const prevout = $1(prevoutResolver ? await prevoutResolver(vin.txid, vin.vout) : ((tx) => (tx && tx.vout ? tx.vout[vin.vout] : null))(await this.$getRawTransaction(vin.txid, false, false))); vin.prevout = prevout; transaction_utils_1.default.addInnerScriptsToVin(vin); if (prevout && prevout.value != null) totalIn += prevout.value; } catch (eFee) { console.warn("[address-txs] fee-prevout skip", vin.txid, (eFee && eFee.message) || eFee); }');
 p('/backend/package/api/bitcoin/electrum-api.js',
   /const tx = \\(await this\\.\\$getRawTransaction\\(history\\[i\\]\\.tx_hash, false, true\\)\\);\\s*transactions\\.push\\(tx\\);/g,
   'try { const tx = (await this.$getRawTransaction(history[i].tx_hash, false, true)); transactions.push(tx); } catch (eTx) { console.warn("[address-txs] skip", history[i] && history[i].tx_hash, (eTx && eTx.message) || eTx); }');
 p('/backend/package/api/bitcoin/bitcoin.routes.js',
-  /\\(0, api_1\\.handleError\\)\\(req, res, 500, 'Failed to get address transactions'\\);/,
-  "console.error('[address-txs]', req.params && req.params.address, e && (e.stack || e.message || e)); (0, api_1.handleError)(req, res, 500, 'Failed to get address transactions');");
+  /\\(0, (api_\\d+)\\.handleError\\)\\(req, res, 500, 'Failed to get address transactions'\\);/,
+  "console.error('[address-txs]', req.params && req.params.address, e && (e.stack || e.message || e)); (0, $1.handleError)(req, res, 500, 'Failed to get address transactions');");
 p('/backend/package/indexer.js',
   /const indexes = await bitcoin_client_1\\.default\\.getIndexInfo\\(\\);/,
   "let indexes; try { indexes = await bitcoin_client_1.default.getIndexInfo(); } catch (e) { const m=((e&&e.message)||'')+''; const c=e&&e.code; if (c!==-32601 && !/method not found|unimplemented/i.test(m)) throw e; console.warn('[compat-shim] getindexinfo unsupported; assuming no BCHN indexes'); indexes = {}; }");
