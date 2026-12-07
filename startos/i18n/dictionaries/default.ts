@@ -3,7 +3,7 @@ export const DEFAULT_LANG = 'en_US'
 const dict = {
   // main.ts
   'Starting BCH Explorer': 0,
-  'Could not read the settings of the selected node. Assuming mainnet until it reports otherwise.': 1,
+  'The ${node} node is not installed, or is too old to share its network and RPC login. Install or update it, then start it.': 1,
   'BCH Explorer has no frontend for the ${network} chain.': 2,
   'The selected node is not reachable yet. The explorer will connect once it is installed and running.': 3,
   'Fulcrum BCH is not reachable yet. Address and transaction history will be unavailable until it is.': 4,
@@ -11,7 +11,6 @@ const dict = {
   'The database is ready': 6,
   'The database is starting': 7,
   API: 8,
-  'The node switched from ${from} to ${to}. Restarting.': 9,
   'The API is ready on ${network}': 10,
   'The API is starting': 11,
   'Web UI': 12,
@@ -26,10 +25,11 @@ const dict = {
   'Choose which Bitcoin Cash node the explorer reads chain data from.': 17,
   'The explorer restarts and re-indexes against the new node, which takes a while.': 18,
   'Node Backend': 19,
-  'The node must be installed and fully synced before the explorer can use it.': 20,
+  'Choose the node you have installed. The explorer then raises a task on it:\n- Bitcoin Cash Node: turn the transaction index on\n- Bitcoin Cash Daemon: turn pruning off and the transaction index on\n- Flowee the Hub: register the login the explorer uses\n- Knuth: turn JSON-RPC and the full database mode on': 20,
   'Bitcoin Cash Node': 21,
   'Bitcoin Cash Daemon': 22,
   'Flowee the Hub': 23,
+  Knuth: 36,
   'Flowee needs an RPC credential registered for BCH Explorer to log in with': 27,
 
   // init/taskSelectNode.ts
@@ -38,19 +38,17 @@ const dict = {
   // dependencies.ts
   'BCH Explorer looks up arbitrary transactions, which needs the full transaction index': 25,
   'BCH Explorer looks up arbitrary transactions, which needs an unpruned node and the full transaction index': 26,
+  'BCH Explorer reads the chain from Knuth over JSON-RPC, which needs JSON-RPC enabled and the full database mode': 37,
 
   // actions/repairMariaDb.ts
   'Repair MariaDB': 28,
-  'Delete the MariaDB transaction-coordinator log (tc.log) and restart the explorer. Use this when the Database health check reports a crash after an unclean shutdown or a full disk (Bad magic header in tc log). Indexed explorer data is kept.': 29,
-  'The explorer will restart. Use this only if MariaDB is crash-looping on tc.log. A StartOS Rebuild does not remove that file.': 30,
+  'Delete the MariaDB transaction-coordinator log (tc.log). Use this when the Database health check reports a crash after an unclean shutdown or a full disk (Bad magic header in tc log). Indexed explorer data is kept.': 29,
+  'Use this only if MariaDB is crash-looping on tc.log, and start the explorer again afterwards. A StartOS Rebuild does not remove that file.': 30,
   Maintenance: 31,
   'MariaDB repaired': 32,
-  'No tc.log was present. The explorer is restarting anyway.': 33,
-  'Removed ${count} tc.log file(s). MariaDB will recreate a clean log on startup. Indexed data was not deleted.': 34,
-
-  // Knuth backend (actions/selectNode.ts, dependencies.ts)
-  Knuth: 35,
-  'BCH Explorer reads the chain from Knuth over JSON-RPC, which needs JSON-RPC enabled and the full database mode': 36,
+  'No tc.log was present. Nothing was changed.': 33,
+  'Removed ${count} tc.log file(s). MariaDB recreates a clean log when the explorer next starts. Indexed data was not deleted.': 34,
+  Node: 35,
 } as const
 
 /**

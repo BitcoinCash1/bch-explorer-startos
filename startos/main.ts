@@ -15,13 +15,10 @@ import {
   electrumBridge,
   explorerNetwork,
   hostPort,
-  nodeMountpoint,
   nodeRpcBridge,
+  readNodeRpc,
   webPort,
 } from './utils'
-
-/** The fields `main` reads out of the selected node's own `store.json`. */
-type NodeStore = { network?: string; rpcUser?: string; rpcPassword?: string }
 
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info(i18n('Starting BCH Explorer'))
@@ -32,51 +29,26 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const node = store?.nodePackageId ?? 'bitcoincashd'
   const dbPassword = store?.dbPassword ?? ''
 
-  // The node's volume is mounted read-only purely so this can be read: the
-  // chain it is on, and — on BCHN and BCHD, which publish them — the RPC
-  // credentials. Flowee stores only hashed `rpcauth` entries, so the credential
-  // for it is the one this package minted and registered.
-  const apiSub = sdk.SubContainer.of(
-    effects,
-    { imageId: 'backend' },
-    sdk.Mounts.of()
-      .mountVolume({
-        volumeId: 'main',
-        subpath: '/cache',
-        mountpoint: '/backend/cache',
-        readonly: false,
-      })
-      .mountDependency({
-        dependencyId: node,
-        volumeId: 'main',
-        subpath: null,
-        mountpoint: nodeMountpoint,
-        readonly: true,
-      }),
-    'api-sub',
-  )
-
-  const readNodeStore = async (): Promise<NodeStore | null> => {
-    const res = await apiSub
-      .exec(['cat', `${nodeMountpoint}/store.json`])
-      .catch(() => null)
-    if (!res || res.exitCode !== 0) return null
-    try {
-      return JSON.parse(res.stdout.toString()) as NodeStore
-    } catch {
-      return null
-    }
+  const nodeRpc = await readNodeRpc(effects, node)
+  if (!nodeRpc) {
+    return sdk.Daemons.of(effects).addHealthCheck('node', {
+      ready: {
+        display: i18n('Node'),
+        gracePeriod: 0,
+        trigger: sdk.trigger.onceTrigger,
+        fn: async () =>
+          ({
+            result: 'failure',
+            message: i18n(
+              'The ${node} node is not installed, or is too old to share its network and RPC login. Install or update it, then start it.',
+              { node },
+            ),
+          }) as const,
+      },
+      requires: [],
+    })
   }
-
-  const nodeStore = await readNodeStore()
-  if (!nodeStore) {
-    console.warn(
-      i18n(
-        'Could not read the settings of the selected node. Assuming mainnet until it reports otherwise.',
-      ),
-    )
-  }
-  const nodeNetwork = nodeStore?.network ?? 'mainnet'
+  const nodeNetwork = nodeRpc.network
   const network = explorerNetwork(nodeNetwork)
   if (!network) {
     throw new Error(
@@ -85,6 +57,18 @@ export const main = sdk.setupMain(async ({ effects }) => {
       }),
     )
   }
+
+  const apiSub = sdk.SubContainer.of(
+    effects,
+    { imageId: 'backend' },
+    sdk.Mounts.of().mountVolume({
+      volumeId: 'main',
+      subpath: '/cache',
+      mountpoint: '/backend/cache',
+      readonly: false,
+    }),
+    'api-sub',
+  )
 
   const rpc = await nodeRpcBridge(effects, node, network)
   if (!rpc) {
@@ -106,6 +90,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const rpcHostPort = rpc && hostPort(rpc)
   const electrumHostPort = electrum && hostPort(electrum)
 
+  // Flowee stores only hashed `rpcauth` entries, so the credential for it is
+  // the one this package minted and registered.
   const rpcCredentials =
     node === 'flowee'
       ? {
@@ -113,8 +99,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
           password: store?.floweeRpcPassword ?? '',
         }
       : {
-          user: nodeStore?.rpcUser ?? node,
-          password: nodeStore?.rpcPassword ?? '',
+          user: nodeRpc.rpcUser ?? node,
+          password: nodeRpc.rpcPassword ?? '',
         }
 
   // The volume subpath is created with restrictive ownership and the backend
@@ -198,6 +184,10 @@ export const main = sdk.setupMain(async ({ effects }) => {
         env: {
           EXPLORER_BACKEND: 'electrum',
           EXPLORER_NETWORK: network,
+          // Read by the address decoder `shims.ts` installs in the backend.
+          STARTOS_CASHADDR_PREFIX:
+            network === 'mainnet' ? 'bitcoincash' : 'bchtest',
+          STARTOS_NODE: node,
           EXPLORER_INDEXING_BLOCKS_AMOUNT: '-1',
           // An absent dependency is left absent rather than pointed at an
           // address that cannot answer; the bridge read heals when it returns.
@@ -221,43 +211,20 @@ export const main = sdk.setupMain(async ({ effects }) => {
           EXPLORER_AUDIT: 'true',
           EXPLORER_GOGGLES_INDEXING: 'true',
           ...(node === 'flowee' && {
-            NODE_OPTIONS: '--require /backend/cache/flowee-require-hook.js',
+            NODE_OPTIONS:
+              '--require /backend/cache/flowee-require-hook.js --use-openssl-ca',
           }),
         },
       },
       ready: {
         display: i18n('API'),
-        fn: async () => {
-          const res = await sdk.healthCheck.checkPortListening(
-            effects,
-            apiPort,
-            {
-              successMessage: i18n('The API is ready on ${network}', {
-                network,
-              }),
-              errorMessage: i18n('The API is starting'),
-            },
-          )
-          if (res.result !== 'success') return res
-
-          // The node's chain lives in a file on its volume, which is not a
-          // reactive source — and on BCHD and Flowee the RPC port does not move
-          // with the chain, so the bridge address gives no signal either. This
-          // is where that file gets re-read: once the API is up, a healthy poll
-          // every 30s that finds the node on another chain restarts the service
-          // so the right database and frontend come up.
-          const current = (await readNodeStore())?.network
-          if (!current || current === nodeNetwork) return res
-
-          console.info(
-            i18n('The node switched from ${from} to ${to}. Restarting.', {
-              from: nodeNetwork,
-              to: current,
+        fn: () =>
+          sdk.healthCheck.checkPortListening(effects, apiPort, {
+            successMessage: i18n('The API is ready on ${network}', {
+              network,
             }),
-          )
-          await effects.restart()
-          return { result: 'loading', message: null } as const
-        },
+            errorMessage: i18n('The API is starting'),
+          }),
       },
       requires: ['db'],
     })
