@@ -9,7 +9,7 @@
 > upstream documentation is accurate and fully applicable — see the
 > Documentation section of `instructions.md` for links.
 
-[BCH Explorer](https://gitlab.melroy.org/bitcoincash/bitcoin-cash-explorer) is a block explorer for Bitcoin Cash: blocks, transactions, addresses, the mempool, and mining statistics. This package runs it against your own node and indexer, and patches the published images at start to work with the three Bitcoin Cash nodes their upstream does not support.
+[BCH Explorer](https://gitlab.melroy.org/bitcoincash/bitcoin-cash-explorer) is a block explorer for Bitcoin Cash: blocks, transactions, addresses, the mempool, and mining statistics. This package runs it against your own node and indexer, and patches the published images at start to work with the Bitcoin Cash nodes their upstream does not support.
 
 - **Upstream repo:** <https://gitlab.melroy.org/bitcoincash/bitcoin-cash-explorer>
 - **Wrapper repo:** <https://github.com/Start9-Community/bch-explorer-startos>
@@ -52,25 +52,29 @@ Three images: the two halves of the explorer, and a MariaDB sidecar.
 
 **The explorer images are published for x86_64 only**, so on ARM they run under emulation. That is slower, and it is why they cannot simply be rebuilt here.
 
+**The backend carries one thin build layer, the root `Dockerfile`**, which upgrades its CA store, points Node at it (`--use-openssl-ca`, also appended to the Flowee `NODE_OPTIONS` in `main.ts`), and installs `libbrotli1` at version `1.1.0-2+deb13u1` or newer. The certificate store and Brotli package are fetched on the build platform to avoid apt signature-verification failures under emulation. The layer is temporary and comes out once upstream ships both fixes.
+
 **Because they cannot be rebuilt, they are patched at start.** The backend is a published artifact, so each fix is applied in place before its daemon launches, and every patch is written to no-op when its pattern is absent — so a fix upstream has since made unnecessary costs nothing rather than breaking the start.
 
 What those patches cover is worth knowing, because it is the reason this package exists at all: the upstream explorer targets one node implementation, and the other two answer differently. The patches reconcile the RPC dialect — a block's transactions under a different key, a missing transaction count, statistics and chain-tip calls that are simply unimplemented, a two-argument raw-transaction call, an address validation that omits the field the Electrum path needs, and mempool entries missing the fields the frontend renders.
+
+**Address lookups fill the gap without loosening validation.** Where a node validates an address but omits its `scriptPubKey`, the package derives it with its own decoder, which verifies the CashAddr checksum (with the chain's prefix, `bitcoincash` or `bchtest`) or the Base58Check checksum and that chain's version byte. Only on Flowee, whose `validateaddress` rejects every Cash address, does that verified decode overturn the node's "not valid"; on Bitcoin Cash Node and Bitcoin Cash Daemon the node's answer stands.
 
 **The backend also refuses to start while its PID file exists**, so its command removes a stale one and kills any process still holding the port before launching — otherwise one crash wedges every restart after it.
 
 ## Volume and Data Layout
 
-Two volumes, plus a read-only view of the selected node's.
+Two volumes, plus a read-only view of what the selected node publishes for its dependents.
 
-| Volume                 | Mount Point      | Purpose                                     |
-| ---------------------- | ---------------- | ------------------------------------------- |
-| `main`                 | `/backend/cache` | The backend's cache, at a subpath           |
-| `db`                   | `/var/lib/mysql` | MariaDB's data — **at a per-chain subpath** |
-| The node's `main` (ro) | `/mnt/node`      | The node's own store                        |
+| Volume                   | Mount Point                           | Purpose                                        |
+| ------------------------ | ------------------------------------- | ---------------------------------------------- |
+| `main`                   | `/backend/cache`                      | The backend's cache, at a subpath              |
+| `db`                     | `/var/lib/mysql`                      | MariaDB's data — **at a per-chain subpath**    |
+| The node's `public` (ro) | `/mnt/node-public`, package code only | `rpc/rpc.json`: the node's chain and RPC login |
 
 **Each chain gets its own database directory.** The `db` volume is mounted at a subpath named for the chain, so switching chains does not mix one chain's indexed data into another's — and switching back finds the earlier index still there.
 
-**The node's volume is mounted for its store, not for chain data.** The explorer never reads the chain from disk — what it needs from that mount is which chain the node is on and, for two of the three nodes, the RPC credentials published there.
+**Only what the node publishes for its dependents is mounted, and only into the package's own container.** The explorer never reads the chain from disk — what it needs from that mount is which chain the node is on and, for every node except Flowee, the RPC credentials published there. The read is reactive, so a node that switches chains or changes its RPC login restarts the explorer onto it, bringing up that chain's database and frontend.
 
 **The cache directory is made world-writable at start**, because the mounted subpath arrives with restrictive ownership and the backend runs unprivileged. It is visible only inside that container.
 
@@ -108,7 +112,7 @@ Five declared: an indexer that is always required, and four nodes of which **exa
 
 **Flowee is handled differently**, and deliberately: it keeps only a hash of each RPC password and cannot report its current input, so a recurring "does the input match" task would re-appear forever no matter how many times it was answered. Its credential task is raised once by the node-selection action instead.
 
-Switching nodes clears the tasks belonging to the ones you left.
+Switching nodes hides, rather than deletes, any task still open on a node you left: it stops blocking that node, and comes back if you select it again.
 
 ## Network Access and Interfaces
 
@@ -120,7 +124,7 @@ One interface.
 
 Bound on the `main` MultiHost over HTTP and not masked.
 
-**There is no login**, and the content is public blockchain data. The backend and the database are internal to the service and are not exported — the frontend reaches the backend over the service's own loopback, and MariaDB is bound to loopback explicitly.
+**There is no login**, and the content is public blockchain data. The backend and the database are internal to the service and are not exported — the frontend reaches the backend over the service's own loopback, and MariaDB is bound to loopback explicitly. The backend's `internal/` API routes, which include a hashrate reindex, are refused at the frontend's nginx under every network prefix and in any letter case, so they are not reachable through the interface.
 
 ## Installation and First-Run Flow
 
@@ -148,12 +152,12 @@ Chooses which of the four Bitcoin Cash nodes the explorer reads from.
 
 ### Repair MariaDB
 
-Deletes MariaDB's transaction-coordinator log and restarts.
+Deletes MariaDB's transaction-coordinator log. Start the explorer again afterwards; MariaDB recreates a clean log on that start.
 
 - **For one specific failure**: a database that crash-loops after an unclean shutdown or a full disk, reporting a bad magic header in that log.
 - **Indexed explorer data is kept.** Only the coordinator log is removed.
 - **A StartOS rebuild does not remove that file**, which is why this action exists at all.
-- **Runnable at any status.**
+- **Runnable only while the explorer is stopped**, so the log is never removed from under a running database.
 
 ## Tasks
 
@@ -171,15 +175,15 @@ The node-side configuration task is **recurring**: it re-raises whenever the nod
 
 Three checks, one per daemon.
 
-| Check | Displayed as | Method                                    |
-| ----- | ------------ | ----------------------------------------- |
-| `db`  | "Database"   | The database port is listening            |
-| `api` | "API"        | The backend's port, then the node's chain |
-| `web` | "Web UI"     | The frontend's port is listening          |
+| Check | Displayed as | Method                           |
+| ----- | ------------ | -------------------------------- |
+| `db`  | "Database"   | The database port is listening   |
+| `api` | "API"        | The backend's port is listening  |
+| `web` | "Web UI"     | The frontend's port is listening |
 
 The chain runs in order — the frontend waits for the backend, which waits for the database — so a failure at the bottom shows as the layers above never starting.
 
-**The API check does double duty, and the second job is the interesting one.** Once the backend is up, each poll re-reads which chain the node is on and restarts the service if it has moved. That check is the only thing that can notice: the node's chain lives in a file, which is not a reactive source, and on two of the three nodes the RPC port does not move with the chain either — so the address gives no signal.
+**When the selected node is not installed, none of the three daemons starts.** The service shows a single failing "Node" check saying so instead, and comes up on its own once the node publishes.
 
 ## Backups and Restore
 
@@ -215,7 +219,7 @@ When upstream publishes a release, its pipeline sends this repository a `reposit
 package_id: bch-explorer
 image: ghcr.io/bitcoincash1/bch-explorer-frontend # plus -backend and mariadb
 architectures:
-  - x86_64 # aarch64 via emulateMissingAs
+  - x86_64 # aarch64 by emulation (emulateMissing defaults to true)
 subcontainers:
   - api-sub # backend; patched in place at start
   - web-sub # frontend, nginx
@@ -223,7 +227,7 @@ subcontainers:
 volumes:
   main: /backend/cache # mounted at a subpath; chmod 777 at start for the unprivileged backend
   db: /var/lib/mysql
-  # the selected node's main volume is read-only at /mnt/node — for its store, not chain data
+  # the selected node's public volume is read-only at /mnt/node-public in the package container — rpc/rpc.json only
 file_models:
   - store.json # dbPassword, nodePackageId, nodeConfirmed, flowee credentials
 startos_managed_env_vars:
@@ -243,13 +247,13 @@ interfaces:
   web: { type: ui, port: 8080 } # no authentication; backend and db are internal
 actions:
   - select-node
-  - repair-mariadb # deletes tc.log only; a StartOS rebuild does not
+  - repair-mariadb # only while stopped; deletes tc.log only, which a StartOS rebuild does not
 tasks:
   - { action: select-node, severity: critical } # install
   - { on: <chosen node>, action: autoconfig, severity: critical, once: false } # txindex
   - { on: flowee, action: create-dependent-credential, severity: critical } # from the action
 health_checks:
   - db # displayed "Database"
-  - api # displayed "API"; also re-reads the node's chain and restarts on a change
+  - api # displayed "API"
   - web # displayed "Web UI"
 ```
