@@ -58,7 +58,28 @@ jobs:
 
       - name: Auto-bump version for upstream release
         if: github.event_name == 'repository_dispatch'
-        run: bash scripts/auto-bump.sh "${{ github.event.client_payload.tag }}"
+        env:
+          AUTO_BUMP_DEPLOY_KEY: ${{ secrets.AUTO_BUMP_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          # GITHUB_TOKEN pushes as github-actions[bot]. That user can be named
+          # on the ruleset and GitHub still rejects the push to master. The
+          # ruleset bypasses deploy keys, so this push uses the write key
+          # "tag-and-release auto-bump".
+          if [ -z "${AUTO_BUMP_DEPLOY_KEY}" ]; then
+            echo "AUTO_BUMP_DEPLOY_KEY is required to push the version bump to master" >&2
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          umask 077
+          printf '%s\n' "$AUTO_BUMP_DEPLOY_KEY" > ~/.ssh/auto-bump
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > ~/.ssh/known_hosts
+          origin=$(git remote get-url origin)
+          git remote set-url origin git@github.com:BitcoinCash1/bch-explorer-startos.git
+          restore_origin() { git remote set-url origin "$origin"; }
+          trap restore_origin EXIT
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/auto-bump -o IdentitiesOnly=yes"
+          bash scripts/auto-bump.sh "${{ github.event.client_payload.tag }}"
         shell: bash
 
       - name: Derive upstream tag from the current version

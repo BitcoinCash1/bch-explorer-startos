@@ -52,10 +52,10 @@ near-replica of that copy: every difference must be one of those listed below.
   and so does the upstream bot's dispatch after an auto-bump.
   `next` is kept on purpose: Start9's Sync Next workflow mirrors `master` into
   it, so do not delete it. The branch ruleset requires a pull request on
-  `master` and `next`. Repository admins bypass it, and GitHub Actions must
-  stay on that bypass list: `scripts/auto-bump.sh` pushes the bump commit to
-  `master` from Tag and Release, and a ruleset that only exempts admins
-  rejects that push.
+  `master` and `next`. Repository admins bypass it, and so do deploy keys.
+  `scripts/auto-bump.sh` pushes the bump with the write deploy key
+  `tag-and-release auto-bump` (`AUTO_BUMP_DEPLOY_KEY`). Naming
+  `github-actions[bot]` on the ruleset does not let `GITHUB_TOKEN` through.
 - **Versions:** `<upstream>:<revision>` in the single `startos/versions/current.ts`.
   Never change the upstream part by hand; a new upstream starts at `:0` (the
   auto-bump does this). The revision is bumped only when the maintainer
