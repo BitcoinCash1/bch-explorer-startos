@@ -23,14 +23,15 @@ concurrency:
 
 jobs:
   release:
-    # ubuntu-24.04, not ubuntu-latest: the setup action below (the archived
-    # start9labs/shared-workflows, which pins the start-cli this package is
-    # packed with) installs qemu-user-static, which Ubuntu 26.04 has only as a
-    # virtual package, so apt refuses it (actions/runner-images#14748).
-    runs-on: ubuntu-24.04
+    # The archived start9labs/shared-workflows action pins start-cli
+    # v0.4.0-beta.9. That CLI packs x86_64 and then fails the emulated aarch64
+    # images ("ImageId frontend is not available for aarch64"). setup-build-env
+    # installs the newest start-cli and QEMU through docker/setup-qemu-action,
+    # which does not apt-install qemu-user-static, so ubuntu-latest is fine.
+    runs-on: ubuntu-latest
     steps:
       - name: Setup build environment
-        uses: start9labs/shared-workflows/.github/actions/setup-build-env@master
+        uses: Start9Labs/start-technologies/.github/actions/setup-build-env@master
 
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -39,13 +40,19 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Find or create developer signing key
+      - name: Load the package signing key
+        env:
+          DEV_KEY: ${{ secrets.DEV_KEY }}
         run: |
-          if [ -n "${{ secrets.DEV_KEY }}" ]; then
-            mkdir -p ~/.startos
-            printf '%s' "${{ secrets.DEV_KEY }}" > ~/.startos/developer.key.pem
+          # SDK 4 signs with the workspace key, not ~/.startos/developer.key.pem.
+          # init-key exits 0 when the identity key is already present.
+          start-cli init-key
+          mkdir -p .startos
+          umask 077
+          if [ -n "$DEV_KEY" ]; then
+            printf '%s' "$DEV_KEY" > .startos/build.key.pem
           else
-            start-cli init-key
+            cp ~/.startos/id.key.pem .startos/build.key.pem
           fi
         shell: bash
 
@@ -85,10 +92,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Initialize packaging workspace
-        run: start-cli s9pk init-workspace 2>/dev/null || true
-        shell: bash
 
       - name: Pull explorer images
         run: |

@@ -51,7 +51,11 @@ near-replica of that copy: every difference must be one of those listed below.
 - **Branches:** `master` is released — every push to it runs Tag and Release,
   and so does the upstream bot's dispatch after an auto-bump.
   `next` is kept on purpose: Start9's Sync Next workflow mirrors `master` into
-  it, so do not delete it.
+  it, so do not delete it. The branch ruleset requires a pull request on
+  `master` and `next`. Repository admins bypass it, and GitHub Actions must
+  stay on that bypass list: `scripts/auto-bump.sh` pushes the bump commit to
+  `master` from Tag and Release, and a ruleset that only exempts admins
+  rejects that push.
 - **Versions:** `<upstream>:<revision>` in the single `startos/versions/current.ts`.
   Never change the upstream part by hand; a new upstream starts at `:0` (the
   auto-bump does this). The revision is bumped only when the maintainer
@@ -79,4 +83,4 @@ near-replica of that copy: every difference must be one of those listed below.
   byte-identical to it unless a difference is listed below. When the template,
   SDK or CLI moves, update every package. Where the template and the
   Start9-Community copy disagree, the template wins.
-- **Deliberate differences from Start9-Community:** newer upstream images, and the package's own `tagAndRelease.yml`: Melroy's release pipeline sends a `repository_dispatch` straight to it, and the one job runs `scripts/auto-bump.sh` (commits the bump to `master`), mirrors the images to GHCR, builds and publishes the GitHub release (on `ubuntu-24.04`: the archived setup action it uses installs `qemu-user-static`, which Ubuntu 26.04 lacks); `check-upstream.yml`, a daily guard that sends the same `upstream-release` dispatch when GHCR holds a newer release than the package or the packaged version has no release, and waits while a Tag and Release run is going; Knuth (`knuth-bch`) as a fourth node backend; `ALLOW_DOWNGRADE` in `current.ts`; `dependabot.yml`; `session-link-guard.yml`; `archive/` (including the dependency logos); the matching README/instructions notes. After an upstream bump, run every patch in `shims.ts` against the new images: a pattern that stops matching fails silently.
+- **Deliberate differences from Start9-Community:** newer upstream images, and the package's own `tagAndRelease.yml`: Melroy's release pipeline sends a `repository_dispatch` straight to it, and the one job runs `scripts/auto-bump.sh` (commits the bump to `master`), mirrors the images to GHCR, builds and publishes the GitHub release. The job installs the newest `start-cli` through `Start9Labs/start-technologies/.github/actions/setup-build-env@master` and signs with `.startos/build.key.pem`. The archived `start9labs/shared-workflows` action pins start-cli v0.4.0-beta.9, which packs x86_64 and then fails the emulated aarch64 images. Also `check-upstream.yml`, a daily guard that sends the same `upstream-release` dispatch when GHCR holds a newer release than the package or the packaged version has no release, and waits while a Tag and Release run is going; Knuth (`knuth-bch`) as a fourth node backend; `ALLOW_DOWNGRADE` in `current.ts`; `dependabot.yml`; `session-link-guard.yml`; `archive/` (including the dependency logos); the matching README/instructions notes. After an upstream bump, run every patch in `shims.ts` against the new images: a pattern that stops matching fails silently.
