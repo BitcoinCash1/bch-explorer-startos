@@ -14,7 +14,7 @@ export const manifest = setupManifest({
   images: {
     frontend: {
       source: {
-        dockerTag: 'ghcr.io/bitcoincash1/bch-explorer-frontend:3.19.3',
+        dockerTag: 'ghcr.io/bitcoincash1/bch-explorer-frontend:3.20.0',
       },
       arch: ['x86_64'],
     },
@@ -22,7 +22,7 @@ export const manifest = setupManifest({
       source: {
         dockerBuild: {
           buildArgs: {
-            IMAGE: 'ghcr.io/bitcoincash1/bch-explorer-backend:3.19.3',
+            IMAGE: 'ghcr.io/bitcoincash1/bch-explorer-backend:3.20.0',
           },
         },
       },
