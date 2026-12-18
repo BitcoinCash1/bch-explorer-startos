@@ -66,6 +66,13 @@ Start the explorer again; MariaDB recreates a clean `tc.log` on that start.
   price chart** still needs outbound clearnet: open BCH Explorer's **Actions**
   tab and use **Set Outbound Gateway** under the StartOS heading, choosing your
   clearnet gateway.
+- **With Flowee, older transactions come through Fulcrum BCH.** Flowee finds a
+  transaction on its own only in its mempool or the last six blocks, so for
+  anything older the explorer asks Fulcrum BCH which block holds it. While
+  Fulcrum BCH is stopped or still syncing, those transactions show an error
+  instead of loading. Blocks indexed with Flowee before version 3.14.6:3 show a
+  reward of 0 and an Unknown miner; they stay that way until the explorer's
+  index for that chain is rebuilt from scratch, as a fresh install does.
 - **A node on regtest will not work.** The explorer has no regtest interface and
   reports an error instead of starting.
 - **There is no Lightning section.** Bitcoin Cash has no Lightning Network, so
