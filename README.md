@@ -59,9 +59,9 @@ What those patches cover is worth knowing, because it is the reason this package
 
 **Address lookups fill the gap without loosening validation.** Where a node validates an address but omits its `scriptPubKey`, the package derives it with its own decoder, which verifies the CashAddr checksum (with the chain's prefix, `bitcoincash` or `bchtest`) or the Base58Check checksum and that chain's version byte. Only on Flowee, whose `validateaddress` rejects every Cash address, does that verified decode overturn the node's "not valid"; on Bitcoin Cash Node and Bitcoin Cash Daemon the node's answer stands.
 
-**Flowee keeps no transaction index, so Fulcrum supplies the block.** Flowee's `getrawtransaction` searches only its mempool and the last six blocks unless it is given a block hash, and it never says which block it found a transaction in. With Flowee selected, a lookup by transaction id asks Fulcrum for the confirming block (`blockchain.transaction.get_confirmed_blockhash`) and reads the transaction from that block, and a block's own transactions are read with its hash. A transaction Fulcrum does not know as confirmed, or knows in a block Flowee does not have yet, is looked up in Flowee's mempool, and one that neither has gets upstream's not-found answer. Confirmed transactions older than six blocks therefore need Fulcrum running and synced; while it is not, they fail with an error rather than a not-found.
+**Flowee keeps no transaction index.** The explorer reads a block's transactions directly from Flowee, including the coinbase it uses for mining statistics. A lookup by transaction ID alone asks Fulcrum for the block (`blockchain.transaction.get_confirmed_blockhash`) and reads the transaction and its confirmation details from Flowee. Without a usable index result, Flowee searches only its mempool and the last six blocks, without confirmation details. The explorer reports a miss as not found only once Fulcrum has indexed Flowee's chain tip.
 
-**Blocks indexed with Flowee before 3.14.6:3 keep a zero reward and an unknown miner.** Earlier releases answered every transaction Flowee could not find with an empty placeholder, the coinbase included, and the explorer does not rewrite blocks it has already indexed. Rebuilding that chain's index, as a fresh install does, replaces them.
+**Blocks indexed with a placeholder coinbase keep a zero reward and an unknown miner.** Before 3.14.6:3 the explorer substituted placeholders for transactions Flowee could not find. Rebuilding that chain's index, as a fresh install does, replaces those rows.
 
 **The backend also refuses to start while its PID file exists**, so its command removes a stale one and kills any process still holding the port before launching — otherwise one crash wedges every restart after it.
 
@@ -203,7 +203,7 @@ What is kept is `store.json`, on the `main` volume: the node selection, and **th
 2. **The images are patched at start**, because they cannot be rebuilt here. Each patch no-ops if upstream has fixed the underlying difference.
 3. **One chain at a time.** The frontend is pinned to the node's chain and the other selectors are disabled.
 4. **Regtest is not supported** — the explorer has no frontend for it, and the start fails rather than rendering nothing.
-5. **A full transaction index is required on the node**, and on one of them an unpruned chain as well. Flowee has none; with it, Fulcrum supplies the block of every confirmed transaction.
+5. **Lookups by transaction ID need a full transaction index.** With Flowee, Fulcrum provides that index. On other nodes, the node provides it, and one of them also needs an unpruned chain.
 6. **Both the node and the indexer must be synced**, not merely running.
 7. **No authentication.** The explorer is public data, but it is also a window onto which chain you run.
 8. **Some frontend content is fetched from upstream's own service**, including historical prices and the services endpoint baked into the image's configuration.

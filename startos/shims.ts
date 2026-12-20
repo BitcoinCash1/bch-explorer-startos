@@ -15,7 +15,8 @@
  * - `getblock` omits `nTx`; derive `tx_count` from the tx array length
  * - `getblockstats` is unimplemented (-32601); fall back to the explorer's own
  *   local stats computation
- * - `getrawtransaction` takes `(txid, verbose)`, not the four-parameter form
+ * - `getrawtransaction` takes boolean verbosity; Flowee uses the block hash
+ *   already known to the block indexer
  * - `getindexinfo` is BCHN-only; return `{}` so the indexer skips BCHN indexes
  * - `getchaintips` is unimplemented; return `[]` so orphan tracking no-ops
  * - `validateaddress` omits `scriptPubKey`, which the Electrum scripthash path
@@ -44,9 +45,27 @@ p('/backend/package/api/blocks.js',
 p('/backend/package/api/blocks.js',
   /if \\(!block\\.stale\\) \\{\\s*return bitcoin_client_1\\.default\\.getBlockStats\\(block\\.id\\);\\s*\\}/,
   "if (!block.stale) {\\n            try { return await bitcoin_client_1.default.getBlockStats(block.id); }\\n            catch (e) { const m=((e&&e.message)||'')+''; const c=e&&e.code; if (c!==-32601 && !/method not found/i.test(m)) throw e; /* [compat-shim] getblockstats unsupported; computing locally (silenced to avoid log spam during indexing) */ }\\n        }");
+p('/backend/package/api/blocks.js',
+  /(\\.\\$getTransactionExtendedRetry\\(\\s*(?:txIds\\[0\\]|txid),\\s*false,\\s*false,\\s*false,\\s*addMempoolData)\\s*,?\\s*\\)/g,
+  '$1, blockHash)');
+p('/backend/package/api/transaction-utils.js',
+  /(\\$getTransactionExtended(?:Retry)?\\(\\s*tx[Ii]d,\\s*addPrevouts = false,\\s*lazyPrevouts = false,\\s*forceCore = false,\\s*addMempoolData = false)\\s*,?\\s*\\)/g,
+  '$1, blockHash)');
+p('/backend/package/api/transaction-utils.js',
+  /(this\\.\\$getTransactionExtended\\(txid, addPrevouts, lazyPrevouts, (?:forceCore|true), addMempoolData)\\)/g,
+  '$1, blockHash)');
+p('/backend/package/api/transaction-utils.js',
+  /(\\.\\$getRawTransaction\\(\\s*txId,\\s*false,\\s*addPrevouts,\\s*lazyPrevouts)\\s*,?\\s*\\)/g,
+  '$1, blockHash)');
+p('/backend/package/api/bitcoin/bitcoin-api.js',
+  /(\\$getRawTransaction\\(\\s*txId,\\s*skipConversion = false,\\s*addPrevout = false,\\s*lazyPrevouts = false)\\s*,?\\s*\\)/,
+  '$1, blockHash)');
 p('/backend/package/api/bitcoin/bitcoin-api.js',
   /\\.getRawTransaction\\(txId, 2, '', true\\)/,
-  '.getRawTransaction(txId, true)');
+  '.getRawTransaction(txId, true, ...(this.bitcoindClient.__floweePatched && blockHash ? [blockHash] : []))');
+p('/backend/package/api/bitcoin/bitcoin-api.js',
+  /(block_height: )([^,\\n]+\\.getCurrentBlockHeight\\(\\) - transaction\\.confirmations \\+ 1),/,
+  '$1transaction.startosBlockHeight ?? ($2),');
 p('/backend/package/api/bitcoin/bitcoin-api.js',
   /tx_count: block\\.nTx,/,
   'tx_count: (block.nTx != null ? block.nTx : ((block.tx && block.tx.length) || (block.rawtx && block.rawtx.length) || 0)),');
@@ -94,30 +113,14 @@ p('/backend/package/api/statistics/statistics.js',
   'memPoolArray.filter((tx) => tx.feePerSize != null)');`
 
 /**
- * Flowee's `getblock` / `getrawtransaction` accept only a boolean verbose flag,
- * not Core's integer verbosity levels or extra parameters. Patching
- * `Client.prototype` at require time fixes every call site at once.
- *
- * Flowee keeps no transaction index: `getrawtransaction` without a block hash
- * searches only the mempool and the last six blocks, and it never reports the
- * block it found a transaction in. Given a block hash it reads the transaction
- * from that block at any depth. So:
- *
- * - verbosity 2 `getblock` reads each transaction from the block it lists
- * - a lookup by txid alone asks Fulcrum for the confirming block
- *   (`blockchain.transaction.get_confirmed_blockhash`), reads the transaction
- *   from it and adds the block fields upstream derives the status from
- * - one Fulcrum does not know as confirmed, or confirmed in a block Flowee
- *   does not have yet, goes to Flowee's mempool, and when neither has it, the
- *   error carries upstream's own not-found text, which its routes answer with
- *   a 404
- *
- * Loaded through `NODE_OPTIONS=--require`, so it is written to the cache volume
- * rather than into the image.
+ * Flowee reads transactions at any depth when supplied the block hash.
+ * Hashless reads search only the mempool and the last six blocks.
+ * Loaded through `NODE_OPTIONS=--require` from the cache volume.
  */
 export const floweeRequireHook = `;(function () {
   try {
     var net = require('net')
+    var crypto = require('crypto')
     var Client = require('/backend/package/rpc-api/index').Client
     if (Client.prototype.__floweePatched) return
     Client.prototype.__floweePatched = true
@@ -186,53 +189,75 @@ export const floweeRequireHook = `;(function () {
       })
     }
 
-    // Upstream reads a transaction's block height as its own tip minus
-    // confirmations plus one, so confirmations are counted from that tip.
-    function confirmed(tx, found) {
-      if (!tx || typeof tx !== 'object') return tx
-      var tip = 0
+    async function indexBlockHash(txid) {
       try {
-        var B = require('/backend/package/api/blocks')
-        tip = (B.default || B).getCurrentBlockHeight() || 0
-      } catch (e) {}
-      tx.blockhash = found.block_hash
-      tx.confirmations = Math.max(1, tip - found.block_height + 1)
-      var header = found.block_header
-      if (typeof header === 'string' && header.length >= 160) {
-        tx.blocktime = tx.time = Buffer.from(header.slice(0, 160), 'hex').readUInt32LE(68)
+        var found = await electrum('blockchain.transaction.get_confirmed_blockhash', [txid])
+        if (!found || typeof found.block_hash !== 'string' || !HASH.test(found.block_hash)) {
+          throw new Error('Fulcrum did not return a confirming block hash')
+        }
+        return found.block_hash
+      } catch (err) {
+        if (err.fromFulcrum && /no confirmed transaction/i.test(err.message)) return null
+        throw err
       }
-      return tx
+    }
+
+    async function requireIndexAtFloweeTip(client) {
+      var tip = await electrum('blockchain.headers.get_tip', [])
+      if (!tip || typeof tip.hex !== 'string' || !/^[0-9a-f]{160}$/i.test(tip.hex)) {
+        throw new Error('Fulcrum did not return a tip header')
+      }
+      var firstHash = crypto.createHash('sha256').update(Buffer.from(tip.hex, 'hex')).digest()
+      var indexHash = crypto.createHash('sha256').update(firstHash).digest().reverse().toString('hex')
+      if (indexHash !== await client.getBestBlockHash()) {
+        throw new Error('Fulcrum has not indexed the Flowee chain tip')
+      }
     }
 
     var getRawTransaction = Client.prototype.getRawTransaction
-    Client.prototype.getRawTransaction = function (txid, verbosity, blockHash) {
-      var self = this
+    async function readFromBlock(client, txid, verbose, hash, header) {
+      var tx = await getRawTransaction.call(client, txid, verbose, hash)
+      if (!verbose) return tx
+      var block = header || await client.getBlockHeader(hash, true)
+      return Object.assign(tx, {
+        blockhash: hash,
+        startosBlockHeight: block.height,
+        confirmations: Math.max(0, block.confirmations),
+        blocktime: block.time,
+        time: block.time,
+      })
+    }
+
+    async function readConfirmed(client, txid, verbose, hash) {
+      var header = await client.getBlockHeader(hash, true)
+      if (header.confirmations <= 0) throw new Error('Fulcrum block is not on the Flowee active chain')
+      return readFromBlock(client, txid, verbose, hash, header)
+    }
+
+    Client.prototype.getRawTransaction = async function (txid, verbosity, blockHash) {
       var verbose = isVerbose(verbosity)
       if (typeof blockHash === 'string' && HASH.test(blockHash)) {
-        return getRawTransaction.call(self, txid, verbose, blockHash)
+        return readFromBlock(this, txid, verbose, blockHash)
       }
-      return electrum('blockchain.transaction.get_confirmed_blockhash', [txid, true]).then(
-        function (found) {
-          return getRawTransaction.call(self, txid, verbose, found.block_hash).then(
-            function (tx) { return confirmed(tx, found) },
-            // Fulcrum can be ahead of Flowee, which then still holds the
-            // transaction in its mempool.
-            function (e) {
-              return getRawTransaction.call(self, txid, verbose).catch(function () { throw e })
-            },
-          )
-        },
-        function (fulcrumError) {
-          return getRawTransaction.call(self, txid, verbose).catch(function (e) {
-            var msg = (e && (e.message || String(e))) || ''
-            if (!/no such mempool transaction/i.test(msg)) throw e
-            if (fulcrumError.fromFulcrum && /no confirmed transaction/i.test(fulcrumError.message)) {
-              throw new Error(NOT_FOUND)
-            }
-            throw new Error('Transaction ' + txid + ' is not in the mempool and Fulcrum could not be asked for its block: ' + fulcrumError.message)
-          })
-        },
-      )
+      var lookupError
+      try {
+        var indexedHash = await indexBlockHash(txid)
+        if (indexedHash) return await readConfirmed(this, txid, verbose, indexedHash)
+      } catch (err) {
+        lookupError = err
+      }
+      try {
+        return await getRawTransaction.call(this, txid, verbose)
+      } catch (err) {
+        if (!/no such mempool transaction/i.test(err.message)) throw err
+      }
+      if (lookupError) throw lookupError
+
+      // The first miss may predate Fulcrum catching up.
+      await requireIndexAtFloweeTip(this)
+      var recheckedHash = await indexBlockHash(txid)
+      if (recheckedHash) return readConfirmed(this, txid, verbose, recheckedHash)
+      throw new Error(NOT_FOUND)
     }
 
     var getBlock = Client.prototype.getBlock
@@ -243,7 +268,7 @@ export const floweeRequireHook = `;(function () {
       return block.then(function (b) {
         if (!b || !Array.isArray(b.tx) || !b.tx.length || typeof b.tx[0] !== 'string') return b
         return Promise.all(
-          b.tx.map(function (txid) { return getRawTransaction.call(self, txid, true, b.hash || hash) }),
+          b.tx.map(function (txid) { return readFromBlock(self, txid, true, b.hash || hash, b) }),
         ).then(function (txs) { return Object.assign({}, b, { tx: txs }) })
       })
     }
