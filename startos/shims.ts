@@ -15,7 +15,8 @@
  * - `getblock` omits `nTx`; derive `tx_count` from the tx array length
  * - `getblockstats` is unimplemented (-32601); fall back to the explorer's own
  *   local stats computation
- * - `getrawtransaction` takes `(txid, verbose)`, not the four-parameter form
+ * - `getrawtransaction` takes boolean verbosity; Flowee uses the block hash
+ *   already known to the block indexer
  * - `getindexinfo` is BCHN-only; return `{}` so the indexer skips BCHN indexes
  * - `getchaintips` is unimplemented; return `[]` so orphan tracking no-ops
  * - `validateaddress` omits `scriptPubKey`, which the Electrum scripthash path
@@ -44,9 +45,27 @@ p('/backend/package/api/blocks.js',
 p('/backend/package/api/blocks.js',
   /if \\(!block\\.stale\\) \\{\\s*return bitcoin_client_1\\.default\\.getBlockStats\\(block\\.id\\);\\s*\\}/,
   "if (!block.stale) {\\n            try { return await bitcoin_client_1.default.getBlockStats(block.id); }\\n            catch (e) { const m=((e&&e.message)||'')+''; const c=e&&e.code; if (c!==-32601 && !/method not found/i.test(m)) throw e; /* [compat-shim] getblockstats unsupported; computing locally (silenced to avoid log spam during indexing) */ }\\n        }");
+p('/backend/package/api/blocks.js',
+  /(\\.\\$getTransactionExtendedRetry\\(\\s*(?:txIds\\[0\\]|txid),\\s*false,\\s*false,\\s*false,\\s*addMempoolData)\\s*,?\\s*\\)/g,
+  '$1, blockHash)');
+p('/backend/package/api/transaction-utils.js',
+  /(\\$getTransactionExtended(?:Retry)?\\(\\s*tx[Ii]d,\\s*addPrevouts = false,\\s*lazyPrevouts = false,\\s*forceCore = false,\\s*addMempoolData = false)\\s*,?\\s*\\)/g,
+  '$1, blockHash)');
+p('/backend/package/api/transaction-utils.js',
+  /(this\\.\\$getTransactionExtended\\(txid, addPrevouts, lazyPrevouts, (?:forceCore|true), addMempoolData)\\)/g,
+  '$1, blockHash)');
+p('/backend/package/api/transaction-utils.js',
+  /(\\.\\$getRawTransaction\\(\\s*txId,\\s*false,\\s*addPrevouts,\\s*lazyPrevouts)\\s*,?\\s*\\)/g,
+  '$1, blockHash)');
+p('/backend/package/api/bitcoin/bitcoin-api.js',
+  /(\\$getRawTransaction\\(\\s*txId,\\s*skipConversion = false,\\s*addPrevout = false,\\s*lazyPrevouts = false)\\s*,?\\s*\\)/,
+  '$1, blockHash)');
 p('/backend/package/api/bitcoin/bitcoin-api.js',
   /\\.getRawTransaction\\(txId, 2, '', true\\)/,
-  '.getRawTransaction(txId, true)');
+  '.getRawTransaction(txId, true, ...(this.bitcoindClient.__floweePatched && blockHash ? [blockHash] : []))');
+p('/backend/package/api/bitcoin/bitcoin-api.js',
+  /(block_height: )([^,\\n]+\\.getCurrentBlockHeight\\(\\) - transaction\\.confirmations \\+ 1),/,
+  '$1transaction.startosBlockHeight ?? ($2),');
 p('/backend/package/api/bitcoin/bitcoin-api.js',
   /tx_count: block\\.nTx,/,
   'tx_count: (block.nTx != null ? block.nTx : ((block.tx && block.tx.length) || (block.rawtx && block.rawtx.length) || 0)),');
@@ -94,15 +113,178 @@ p('/backend/package/api/statistics/statistics.js',
   'memPoolArray.filter((tx) => tx.feePerSize != null)');`
 
 /**
- * Flowee's `getblock` / `getrawtransaction` accept only a boolean verbose flag,
- * not Core's integer verbosity levels or extra parameters. Patching
- * `Client.prototype` at require time fixes every call site at once; for
- * verbosity 2 each transaction is hydrated with `getRawTransaction`.
- *
- * Loaded through `NODE_OPTIONS=--require`, so it is written to the cache volume
- * rather than into the image.
+ * Flowee reads transactions at any depth when supplied the block hash.
+ * Hashless reads search only the mempool and the last six blocks.
+ * Loaded through `NODE_OPTIONS=--require` from the cache volume.
  */
-export const floweeRequireHook = `(function(){var coinbaseTxids=new Set();try{var m=require('/backend/package/rpc-api/index'),C=m.Client;if(C.prototype.__floweePatched)return;C.prototype.__floweePatched=true;var _gb=C.prototype.getBlock;C.prototype.getBlock=function(hash,verbosity,patterns){var flv=(verbosity===0||verbosity===false)?false:true,needHydrate=(verbosity===2),self=this,p=_gb.call(self,hash,flv);if(!needHydrate)return p;return p.then(function(b){if(!b||!Array.isArray(b.tx)||!b.tx.length||typeof b.tx[0]!=='string')return b;coinbaseTxids.add(b.tx[0]);return Promise.all(b.tx.map(function(txid,i){return self.getRawTransaction(txid,true).then(function(tx){if(i===0&&tx&&tx.vin&&tx.vin[0]&&!tx.vin[0].coinbase){tx=Object.assign({},tx);tx.vin=[Object.assign({},tx.vin[0],{coinbase:'0000'})];}return tx;}).catch(function(){return{txid:txid};});})).then(function(txs){return Object.assign({},b,{tx:txs});});});};var _rt=C.prototype.getRawTransaction;C.prototype.getRawTransaction=function(txid,verbosity){var flv=(verbosity===0||verbosity===false)?false:true;return _rt.call(this,txid,flv).catch(function(e){var msg=(e&&(e.message||String(e)))||'';if(/no such mempool|transaction not found/i.test(msg)){console.warn('[flowee-shim] getrawtransaction fallback for',txid);var isCb=coinbaseTxids.has(txid);return{txid:txid,hash:txid,version:1,size:0,vsize:0,weight:0,locktime:0,vin:isCb?[{coinbase:'0000',sequence:4294967295}]:[{txid:'0000000000000000000000000000000000000000000000000000000000000000',vout:0,scriptsig:'',scriptsig_asm:'',sequence:4294967295,witness:[]}],vout:[],hex:'',fee:0,status:{confirmed:true,block_height:0,block_hash:''},time:0,blocktime:0};}throw e;});};var _grm=C.prototype.getRawMemPool;C.prototype.getRawMemPool=function(verbose){if(verbose==null)return _grm.call(this);return _grm.call(this,verbose);};console.log('[flowee-shim] Client patched (getBlock+getRawTransaction+getRawMemPool)');}catch(e){console.error('[flowee-shim] error:',e.message);}try{var B=require('/backend/package/api/blocks');var blk=B&&(B.default||B);if(blk&&typeof blk.$getTransactionsExtended==='function'&&!blk.__floweeBlocksPatched){blk.__floweeBlocksPatched=true;var _gte=blk.$getTransactionsExtended.bind(blk);blk.$getTransactionsExtended=async function(){try{return await _gte.apply(blk,arguments);}catch(e2){var em=(e2&&e2.message)||'';if(/Expected first tx.*coinbase|Expected a coinbase tx/i.test(em)){console.warn('[flowee-shim] coinbase check suppressed; using minimal coinbase placeholder');var bt=arguments[2]||0;return[{txid:'0000000000000000000000000000000000000000000000000000000000000000',hash:'0000000000000000000000000000000000000000000000000000000000000000',version:1,size:0,vsize:0,weight:0,locktime:0,vin:[{is_coinbase:true,txid:'',vout:0,prevout:null,scriptsig:'',scriptsig_asm:'',sequence:4294967295,witness:[]}],vout:[],fee:0,status:{confirmed:true,block_height:0,block_hash:''},blockTime:bt}];}throw e2;}};console.log('[flowee-shim] Blocks.$getTransactionsExtended patched');}}catch(eB){console.warn('[flowee-shim] blocks patch:',eB.message);}})();`
+export const floweeRequireHook = `;(function () {
+  try {
+    var net = require('net')
+    var crypto = require('crypto')
+    var Client = require('/backend/package/rpc-api/index').Client
+    if (Client.prototype.__floweePatched) return
+    Client.prototype.__floweePatched = true
+
+    var NOT_FOUND = 'No such mempool or blockchain transaction'
+    var HASH = /^[0-9a-fA-F]{64}$/
+    var isVerbose = function (v) { return !(v === 0 || v === false) }
+
+    // One connection to Fulcrum, opened on first use and again after it drops.
+    var conn = null
+    var nextId = 1
+    function connect(host, port) {
+      var c = { socket: net.connect({ host: host, port: port }), buf: '', pending: new Map() }
+      var drop = function (err) {
+        if (conn === c) conn = null
+        c.pending.forEach(function (p) { clearTimeout(p.timer); p.reject(err) })
+        c.pending.clear()
+      }
+      c.socket.setEncoding('utf8')
+      c.socket.on('data', function (chunk) {
+        c.buf += chunk
+        var nl
+        while ((nl = c.buf.indexOf('\\n')) >= 0) {
+          var line = c.buf.slice(0, nl)
+          c.buf = c.buf.slice(nl + 1)
+          var msg
+          try { msg = JSON.parse(line) } catch (e) { continue }
+          var p = msg && c.pending.get(msg.id)
+          if (!p) continue
+          c.pending.delete(msg.id)
+          clearTimeout(p.timer)
+          if (msg.error) {
+            var err = new Error((msg.error && msg.error.message) || String(msg.error))
+            err.fromFulcrum = true
+            p.reject(err)
+          } else {
+            p.resolve(msg.result)
+          }
+        }
+      })
+      c.socket.on('error', drop)
+      c.socket.on('close', function () { drop(new Error('Fulcrum closed the connection')) })
+      return c
+    }
+    // A request written as Fulcrum drops an idle connection is sent once more.
+    function electrum(method, params, retried) {
+      var host = process.env.ELECTRUM_HOST
+      var port = Number(process.env.ELECTRUM_PORT)
+      if (!host || !port) return Promise.reject(new Error('Fulcrum is not reachable yet'))
+      if (!conn || !conn.socket.writable) conn = connect(host, port)
+      var c = conn
+      var id = nextId++
+      return new Promise(function (resolve, reject) {
+        var timer = setTimeout(function () {
+          c.pending.delete(id)
+          if (c.socket.connecting) c.socket.destroy()
+          var err = new Error('Fulcrum did not answer ' + method)
+          err.timedOut = true
+          reject(err)
+        }, 15000)
+        c.pending.set(id, { resolve: resolve, reject: reject, timer: timer })
+        c.socket.write(JSON.stringify({ jsonrpc: '2.0', id: id, method: method, params: params }) + '\\n')
+      }).catch(function (err) {
+        if (err.fromFulcrum || err.timedOut || retried) throw err
+        return electrum(method, params, true)
+      })
+    }
+
+    async function indexBlockHash(txid) {
+      try {
+        var found = await electrum('blockchain.transaction.get_confirmed_blockhash', [txid])
+        if (!found || typeof found.block_hash !== 'string' || !HASH.test(found.block_hash)) {
+          throw new Error('Fulcrum did not return a confirming block hash')
+        }
+        return found.block_hash
+      } catch (err) {
+        if (err.fromFulcrum && /no confirmed transaction/i.test(err.message)) return null
+        throw err
+      }
+    }
+
+    async function requireIndexAtFloweeTip(client) {
+      var tip = await electrum('blockchain.headers.get_tip', [])
+      if (!tip || typeof tip.hex !== 'string' || !/^[0-9a-f]{160}$/i.test(tip.hex)) {
+        throw new Error('Fulcrum did not return a tip header')
+      }
+      var firstHash = crypto.createHash('sha256').update(Buffer.from(tip.hex, 'hex')).digest()
+      var indexHash = crypto.createHash('sha256').update(firstHash).digest().reverse().toString('hex')
+      if (indexHash !== await client.getBestBlockHash()) {
+        throw new Error('Fulcrum has not indexed the Flowee chain tip')
+      }
+    }
+
+    var getRawTransaction = Client.prototype.getRawTransaction
+    async function readFromBlock(client, txid, verbose, hash, header) {
+      var tx = await getRawTransaction.call(client, txid, verbose, hash)
+      if (!verbose) return tx
+      var block = header || await client.getBlockHeader(hash, true)
+      return Object.assign(tx, {
+        blockhash: hash,
+        startosBlockHeight: block.height,
+        confirmations: Math.max(0, block.confirmations),
+        blocktime: block.time,
+        time: block.time,
+      })
+    }
+
+    async function readConfirmed(client, txid, verbose, hash) {
+      var header = await client.getBlockHeader(hash, true)
+      if (header.confirmations <= 0) throw new Error('Fulcrum block is not on the Flowee active chain')
+      return readFromBlock(client, txid, verbose, hash, header)
+    }
+
+    Client.prototype.getRawTransaction = async function (txid, verbosity, blockHash) {
+      var verbose = isVerbose(verbosity)
+      if (typeof blockHash === 'string' && HASH.test(blockHash)) {
+        return readFromBlock(this, txid, verbose, blockHash)
+      }
+      var lookupError
+      try {
+        var indexedHash = await indexBlockHash(txid)
+        if (indexedHash) return await readConfirmed(this, txid, verbose, indexedHash)
+      } catch (err) {
+        lookupError = err
+      }
+      try {
+        return await getRawTransaction.call(this, txid, verbose)
+      } catch (err) {
+        if (!/no such mempool transaction/i.test(err.message)) throw err
+      }
+      if (lookupError) throw lookupError
+
+      // The first miss may predate Fulcrum catching up.
+      await requireIndexAtFloweeTip(this)
+      var recheckedHash = await indexBlockHash(txid)
+      if (recheckedHash) return readConfirmed(this, txid, verbose, recheckedHash)
+      throw new Error(NOT_FOUND)
+    }
+
+    var getBlock = Client.prototype.getBlock
+    Client.prototype.getBlock = function (hash, verbosity) {
+      var self = this
+      var block = getBlock.call(self, hash, isVerbose(verbosity))
+      if (verbosity !== 2) return block
+      return block.then(function (b) {
+        if (!b || !Array.isArray(b.tx) || !b.tx.length || typeof b.tx[0] !== 'string') return b
+        return Promise.all(
+          b.tx.map(function (txid) { return readFromBlock(self, txid, true, b.hash || hash, b) }),
+        ).then(function (txs) { return Object.assign({}, b, { tx: txs }) })
+      })
+    }
+
+    var getRawMemPool = Client.prototype.getRawMemPool
+    Client.prototype.getRawMemPool = function (verbose) {
+      if (verbose == null) return getRawMemPool.call(this)
+      return getRawMemPool.call(this, verbose)
+    }
+
+    console.log('[flowee-shim] Client patched (getBlock+getRawTransaction+getRawMemPool)')
+  } catch (e) {
+    console.error('[flowee-shim] error:', e.message)
+  }
+})()
+`
 
 /**
  * The frontend image ships its pool SVGs under
