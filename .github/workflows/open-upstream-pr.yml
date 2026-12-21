@@ -88,6 +88,13 @@ jobs:
             echo "A pull request for ${BRANCH} is already open in ${UPSTREAM_REPO}"
             exit 0
           fi
+          OPEN_FOR_TAG=$(GH_TOKEN="$PR_TOKEN" gh pr list --repo "$UPSTREAM_REPO" --state open \
+            --json title,body --jq --arg v "$LATEST" \
+            '[.[] | select((.title + "\n" + (.body // "")) | (contains("BCH Explorer " + $v) or contains("upstream " + $v)))] | length')
+          if [ "$OPEN_FOR_TAG" != "0" ]; then
+            echo "An open pull request already targets BCH Explorer ${LATEST}"
+            exit 0
+          fi
 
           git switch -c "$BRANCH"
           BEFORE=$(git rev-parse HEAD)
