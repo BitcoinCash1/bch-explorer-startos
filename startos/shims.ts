@@ -27,9 +27,6 @@
  *   does a verified decode also overturn the node's `isvalid: false`
  * - `getrawmempool` / `getmempoolinfo` entries lack the fields the frontend
  *   reads (`vsize`, `fees.base`, ancestor/descendant counts, `feePerSize`)
- * - `websocket-handler` drops `bytesPerSecond=0` from the init payload on a
- *   truthy check, so a quiet mempool leaves Minimum fee, Unconfirmed, Memory
- *   Usage and Incoming Transactions stuck on their loading placeholders
  * - `blocks.tx_count` is `smallint unsigned` (max 65535) but BCH blocks exceed
  *   that, so the miner indexer retries an out-of-range INSERT forever and every
  *   indexed-state widget stays blank. Widen it for fresh installs, and force an
@@ -70,23 +67,20 @@ p('/backend/package/api/bitcoin/bitcoin-api.js',
   /tx_count: block\\.nTx,/,
   'tx_count: (block.nTx != null ? block.nTx : ((block.tx && block.tx.length) || (block.rawtx && block.rawtx.length) || 0)),');
 p('/backend/package/api/bitcoin/bitcoin-api.js',
-  /if \\(e\\.message\\.startsWith\\('The genesis block coinbase'\\)\\)/,
-  "if (e && e.message && e.message.startsWith('The genesis block coinbase'))");
+  /scriptpubkey: output\\.scriptPubKey\\.hex,/,
+  'scriptpubkey: (output.scriptPubKey && output.scriptPubKey.hex) || "",');
 p('/backend/package/api/bitcoin/bitcoin-api.js',
-  /scriptpubkey: vout\\.scriptPubKey\\.hex,/,
-  'scriptpubkey: (vout.scriptPubKey && vout.scriptPubKey.hex) || "",');
+  /scriptpubkey_asm: output\\.scriptPubKey\\.asm \\? transaction_utils_1\\.default\\.convertScriptSigAsm\\(output\\.scriptPubKey\\.hex\\) : '',/,
+  "scriptpubkey_asm: (output.scriptPubKey && output.scriptPubKey.asm && output.scriptPubKey.hex) ? transaction_utils_1.default.convertScriptSigAsm(output.scriptPubKey.hex) : '',");
 p('/backend/package/api/bitcoin/bitcoin-api.js',
-  /this\\.translateScriptPubKeyType\\(vout\\.scriptPubKey\\.type\\)/,
-  'this.translateScriptPubKeyType((vout.scriptPubKey && vout.scriptPubKey.type) || "")');
+  /scriptpubkey_type: this\\.translateScriptPubKeyType\\(output\\.scriptPubKey\\.type\\),/,
+  'scriptpubkey_type: this.translateScriptPubKeyType((output.scriptPubKey && output.scriptPubKey.type) || ""),');
 p('/backend/package/api/bitcoin/bitcoin-api.js',
   /if \\(transaction\\.vin\\[0\\]\\.is_coinbase\\) \\{/,
   'if (!transaction.vin || !transaction.vin[0] || transaction.vin[0].is_coinbase) {');
 p('/backend/package/api/bitcoin/bitcoin-api.js',
   /const prevout = (this\\.getInlinePrevout\\(rawInputs\\[i\\]\\) \\?\\?\\s*)?\\(?prevoutResolver\\s*\\?\\s*await prevoutResolver\\(vin\\.txid, vin\\.vout\\)\\s*:\\s*\\(await this\\.\\$getRawTransaction\\(vin\\.txid, false, false\\)\\)\\.vout\\[vin\\.vout\\]\\)?;\\s*vin\\.prevout = prevout;\\s*transaction_utils_1\\.default\\.addInnerScriptsToVin\\(vin\\);\\s*totalIn \\+= prevout\\.value;/,
   'try { const prevout = $1(prevoutResolver ? await prevoutResolver(vin.txid, vin.vout) : ((tx) => (tx && tx.vout ? tx.vout[vin.vout] : null))(await this.$getRawTransaction(vin.txid, false, false))); vin.prevout = prevout; transaction_utils_1.default.addInnerScriptsToVin(vin); if (prevout && prevout.value != null) totalIn += prevout.value; } catch (eFee) { console.warn("[address-txs] fee-prevout skip", vin.txid, (eFee && eFee.message) || eFee); }');
-p('/backend/package/api/bitcoin/electrum-api.js',
-  /const tx = \\(await this\\.\\$getRawTransaction\\(history\\[i\\]\\.tx_hash, false, true\\)\\);\\s*transactions\\.push\\(tx\\);/g,
-  'try { const tx = (await this.$getRawTransaction(history[i].tx_hash, false, true)); transactions.push(tx); } catch (eTx) { console.warn("[address-txs] skip", history[i] && history[i].tx_hash, (eTx && eTx.message) || eTx); }');
 p('/backend/package/api/bitcoin/bitcoin.routes.js',
   /\\(0, (api_\\d+)\\.handleError\\)\\(req, res, 500, 'Failed to get address transactions'\\);/,
   "console.error('[address-txs]', req.params && req.params.address, e && (e.stack || e.message || e)); (0, $1.handleError)(req, res, 500, 'Failed to get address transactions');");
@@ -99,9 +93,6 @@ p('/backend/package/api/chain-tips.js',
 const SHIM = "module.exports=function(t){if(t.__cashaddrShim)return;t.__cashaddrShim=true;const o=t.validateAddress.bind(t);const crypto=require('crypto');const PREFIX=process.env.STARTOS_CASHADDR_PREFIX||'bitcoincash';const MAINNET=PREFIX==='bitcoincash';const FLOWEE=process.env.STARTOS_NODE==='flowee';const C='qpzry9x8gf2tvdw0s3jn54khce6mua7l';const G=[0x98f2bc8e61n,0x79b76d99e2n,0xf33e5fb3c4n,0xae2eabe2a8n,0x1e4f43e470n];function pm(v){let c=1n;for(const d of v){const c0=c>>35n;c=((c&0x07ffffffffn)<<5n)^BigInt(d);for(let i=0;i<5;i++)if((c0>>BigInt(i))&1n)c^=G[i];}return c^1n;}function hex(b){return b.map(x=>x.toString(16).padStart(2,'0')).join('');}function decCA(a){if(typeof a!=='string')return null;if(a!==a.toLowerCase()&&a!==a.toUpperCase())return null;const i=a.indexOf(':');if(i>=0&&a.slice(0,i).toLowerCase()!==PREFIX)return null;const s=i>=0?a.slice(i+1):a;const d=[];for(const c of s.toLowerCase()){const v=C.indexOf(c);if(v<0)return null;d.push(v);}if(d.length<9)return null;const pv=[...PREFIX].map(c=>c.charCodeAt(0)&31);if(pm([...pv,0,...d])!==0n)return null;let ac=0,b=0;const out=[];for(const v of d.slice(0,-8)){ac=((ac<<5)|v)&0xffff;b+=5;if(b>=8){b-=8;out.push((ac>>b)&0xff);}}if(b>=5||(ac&((1<<b)-1)))return null;const ver=out[0],ty=(ver>>3)&0x0f,sz=ver&7,h=out.slice(1);if(ver&0x80)return null;if(!((sz===0&&h.length===20)||(sz===3&&h.length===32)))return null;const hx=hex(h);if((ty===0||ty===2)&&h.length===20)return '76a914'+hx+'88ac';if((ty===1||ty===3)&&h.length===20)return 'a914'+hx+'87';if((ty===1||ty===3)&&h.length===32)return 'aa20'+hx+'87';return null;}const B='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';function decLG(a){if(typeof a!=='string'||a.length<25||a.length>35)return null;let n=0n;for(const c of a){const v=B.indexOf(c);if(v<0)return null;n=n*58n+BigInt(v);}const by=[];while(n>0n){by.unshift(Number(n&0xffn));n>>=8n;}for(const c of a){if(c==='1')by.unshift(0);else break;}if(by.length!==25)return null;const ck=crypto.createHash('sha256').update(crypto.createHash('sha256').update(Buffer.from(by.slice(0,21))).digest()).digest();for(let i=0;i<4;i++)if(ck[i]!==by[21+i])return null;const v=by[0],hx=hex(by.slice(1,21));if(v===(MAINNET?0:0x6f))return '76a914'+hx+'88ac';if(v===(MAINNET?5:0xc4))return 'a914'+hx+'87';return null;}t.validateAddress=async function(a){const x=(await o(a))||{};if(x.isvalid&&!x.scriptPubKey){const s=decCA(x.address||a)||decLG(x.address||a);if(s)x.scriptPubKey=s;}if(!x.isvalid&&FLOWEE){const s=decCA(a)||decLG(a);if(s){x.isvalid=true;x.address=x.address||a;x.scriptPubKey=s;}}return x;};const omi=t.getMempoolInfo&&t.getMempoolInfo.bind(t);if(omi){t.getMempoolInfo=async function(){const r=await omi();if(!r)return r;const sz=r.size||0,by=r.bytes||0;if(r.usage==null)r.usage=by*3;if(r.maxmempool==null)r.maxmempool=300000000;if(r.mempoolminfee==null)r.mempoolminfee=0.00001;if(r.minrelaytxfee==null)r.minrelaytxfee=0.00001;if(r.total_fee==null)r.total_fee=0;if(r.loaded==null)r.loaded=true;return r;};}const orm=t.getRawMemPool&&t.getRawMemPool.bind(t);if(orm){t.getRawMemPool=async function(verbose){const r=await orm(verbose);if(!verbose||!r||typeof r!=='object'||Array.isArray(r))return r;for(const k in r){const e=r[k];if(!e||typeof e!=='object')continue;const fee=typeof e.fee==='number'?e.fee:0;const sz=e.size||0;if(e.feePerSize==null){e.feePerSize=sz>0?(fee*1e8/sz):0;}if(e.vsize==null)e.vsize=sz;if(!e.fees||typeof e.fees!=='object')e.fees={base:fee,modified:fee,ancestor:fee,descendant:fee};const dep=Array.isArray(e.depends)?e.depends:[];if(e.ancestorcount==null)e.ancestorcount=dep.length+1;if(e.descendantcount==null)e.descendantcount=1;if(e.ancestorsize==null)e.ancestorsize=sz;if(e.descendantsize==null)e.descendantsize=sz;if(e.wtxid==null)e.wtxid=k;if(!Array.isArray(e.spentby))e.spentby=[];}return r;};}const ogme=t.getMempoolEntry&&t.getMempoolEntry.bind(t);let _meCache=null;let _meCacheTime=0;let _meCacheP=null;t.getMempoolEntry=async function(txid){if(ogme){try{return await ogme(txid);}catch(e){}}const now=Date.now();if(!_meCache||now-_meCacheTime>30000){if(!_meCacheP){_meCacheP=t.getRawMemPool(true).then(r=>{_meCache=r;_meCacheTime=Date.now();_meCacheP=null;return r;});}await _meCacheP;}if(_meCache&&_meCache[txid])return _meCache[txid];return{fees:{base:0,modified:0,ancestor:0,descendant:0},size:0,fee:0,vsize:0};};};";
 fs.writeFileSync('/backend/package/api/bitcoin/cashaddr-shim.js', SHIM);
 { const f='/backend/package/api/bitcoin/bitcoin-client.js'; const c=fs.readFileSync(f,'utf8'); if(!c.includes('cashaddr-shim')){ fs.writeFileSync(f, c + "\\nrequire('./cashaddr-shim')(exports.default);\\n"); console.log('[compat-shim] compat-shim installed (cashaddr+mempool)'); } else { console.log('[compat-shim] compat-shim no-op'); } }
-p('/backend/package/api/websocket-handler.js',
-  /if \\(data\\[property\\]\\) \\{/,
-  'if (data[property] != null) {');
 p('/backend/package/api/database-migration.js',
   /tx_count\` smallint unsigned/g,
   'tx_count\` int unsigned');
