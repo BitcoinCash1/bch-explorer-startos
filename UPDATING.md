@@ -32,9 +32,19 @@ pin is in `startos/manifest/index.ts`, at the `dockerTag` of `images.frontend` a
 
 ## Applying the bump
 
+The BitcoinCash1 fork's upstream check opens a pull request here with the version
+and image-tag bump whenever both explorer images for a new upstream release
+exist on GHCR. Pull requests touching `startos/shims.ts`,
+`startos/manifest/index.ts` or `startos/versions/current.ts` run
+`scripts/check-shims.mjs` in CI.
+
+To bump by hand:
+
 1. Set both `dockerTag` values in `startos/manifest/index.ts` to the new version.
-   Then re-check every patch in `startos/shims.ts` against the new images. They are regex
-   and `sed`/`awk` replacements that no-op silently when their pattern stops matching, so
-   an upstream rename removes the fix rather than failing the build.
+   Then check every patch in `startos/shims.ts` against the new images with
+   `node scripts/check-shims.mjs` (or pass the tag explicitly:
+   `node scripts/check-shims.mjs 3.22.0`). It fails when any backend replacement
+   no longer matches, instead of letting the patch silently no-op at start.
 2. Read the upstream release notes for changes to the backend files patched in
-   `startos/shims.ts`, and check the patched call sites still exist.
+   `startos/shims.ts`, port or remove patches for moved call sites, and check the
+   frontend `sed`/`awk` shims as well.

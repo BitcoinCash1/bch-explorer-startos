@@ -29,6 +29,7 @@
 - [Health Checks](#health-checks)
 - [Backups and Restore](#backups-and-restore)
 - [Limitations and Differences](#limitations-and-differences)
+- [Upstream Updates](#upstream-updates)
 - [Quick Reference for AI Consumers](#quick-reference-for-ai-consumers)
 
 ---
@@ -53,7 +54,7 @@ Three images: the two halves of the explorer, and a MariaDB sidecar.
 
 **The backend carries one thin build layer, the root `Dockerfile`**, which upgrades its CA store, points Node at it (`--use-openssl-ca`, also appended to the Flowee `NODE_OPTIONS` in `main.ts`), and installs `libbrotli1` at version `1.1.0-2+deb13u1` or newer. The certificate store and Brotli package are fetched on the build platform to avoid apt signature-verification failures under emulation. The layer is temporary and comes out once upstream ships both fixes.
 
-**Because they cannot be rebuilt, they are patched at start.** The backend is a published artifact, so each fix is applied in place before its daemon launches, and every patch is written to no-op when its pattern is absent — so a fix upstream has since made unnecessary costs nothing rather than breaking the start.
+**Because they cannot be rebuilt, they are patched at start.** The backend is a published artifact, so each fix is applied in place before its daemon launches, and every patch is written to no-op when its pattern is absent — so a fix upstream has since made unnecessary costs nothing rather than breaking the start. Pull requests that change the pinned backend image run `scripts/check-shims.mjs` against that image and fail when any patch stops matching.
 
 What those patches cover is worth knowing, because it is the reason this package exists at all: the upstream explorer targets one node implementation, and the other two answer differently. The patches reconcile the RPC dialect — a block's transactions under a different key, a missing transaction count, statistics and chain-tip calls that are simply unimplemented, a two-argument raw-transaction call, an address validation that omits the field the Electrum path needs, and mempool entries missing the fields the frontend renders.
 
@@ -200,7 +201,7 @@ What is kept is `store.json`, on the `main` volume: the node selection, and **th
 ## Limitations and Differences
 
 1. **x86_64 is native; ARM is emulated.** The upstream images are published for one architecture only.
-2. **The images are patched at start**, because they cannot be rebuilt here. Each patch no-ops if upstream has fixed the underlying difference.
+2. **The images are patched at start**, because they cannot be rebuilt here. Each patch no-ops if upstream has fixed the underlying difference; `scripts/check-shims.mjs` fails when a patch stops matching the pinned backend image.
 3. **One chain at a time.** The frontend is pinned to the node's chain and the other selectors are disabled.
 4. **Regtest is not supported** — the explorer has no frontend for it, and the start fails rather than rendering nothing.
 5. **Lookups by transaction ID need a full transaction index.** With Flowee, Fulcrum provides that index. On other nodes, the node provides it, and one of them also needs an unpruned chain.
@@ -208,6 +209,14 @@ What is kept is `store.json`, on the `main` volume: the node selection, and **th
 7. **No authentication.** The explorer is public data, but it is also a window onto which chain you run.
 8. **Some frontend content is fetched from upstream's own service**, including historical prices and the services endpoint baked into the image's configuration.
 9. **The index is not backed up**, by design — a restore re-indexes from the node.
+
+---
+
+## Upstream Updates
+
+The BitcoinCash1 fork checks GHCR daily for the newest upstream BCH Explorer images and opens a pull request here with the version and image-tag bump; merging that pull request starts Tag and Release through the normal `master` pipeline. A tag older than the packaged version is refused.
+
+Pull requests that touch `startos/shims.ts`, `startos/manifest/index.ts` or `startos/versions/current.ts` run `scripts/check-shims.mjs` in the **Check shims** workflow. It applies every backend replacement from `backendCompatPatch` inside the pinned backend image and fails when any replacement no-ops, so moved call sites are caught before merge. Run it locally with `node scripts/check-shims.mjs`, or against a specific tag with `node scripts/check-shims.mjs 3.22.0`.
 
 ---
 
