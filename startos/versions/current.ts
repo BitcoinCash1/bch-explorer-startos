@@ -1,18 +1,18 @@
 import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '3.14.6:3',
+  version: '3.22.0:0',
   releaseNotes: {
     en_US:
-      'With Flowee selected, transactions are read from the block Fulcrum BCH names, so older transactions and coinbases load in full, and an unknown transaction id is reported as not found instead of as an empty pending transaction.',
+      'Updates BCH Explorer to upstream 3.22.0. The backend now runs the published upstream image directly, since 3.22.0 already includes the fixed certificate store and libbrotli1 that the temporary build layer provided.',
     es_ES:
-      'Con Flowee seleccionado, las transacciones se leen del bloque que indica Fulcrum BCH, de modo que las transacciones antiguas y las coinbase se cargan completas, y un identificador de transacción desconocido se muestra como no encontrado en lugar de como una transacción pendiente vacía.',
+      'Actualiza BCH Explorer a la versión upstream 3.22.0. El backend ahora usa directamente la imagen publicada de upstream, ya que 3.22.0 incluye el almacén de certificados corregido y libbrotli1 que proporcionaba la capa de compilación temporal.',
     de_DE:
-      'Mit Flowee als Knoten werden Transaktionen aus dem Block gelesen, den Fulcrum BCH nennt. Ältere Transaktionen und Coinbase-Transaktionen werden dadurch vollständig geladen, und eine unbekannte Transaktions-ID wird als nicht gefunden gemeldet statt als leere ausstehende Transaktion.',
+      'Aktualisiert BCH Explorer auf Upstream 3.22.0. Das Backend verwendet jetzt direkt das veröffentlichte Upstream-Image, da 3.22.0 bereits den korrigierten Zertifikatsspeicher und libbrotli1 enthält, die die temporäre Build-Schicht bereitstellte.',
     pl_PL:
-      'Gdy wybrany jest Flowee, transakcje są odczytywane z bloku wskazanego przez Fulcrum BCH, więc starsze transakcje i transakcje coinbase wczytują się w całości, a nieznany identyfikator transakcji jest zgłaszany jako nieznaleziony zamiast jako pusta oczekująca transakcja.',
+      'Aktualizuje BCH Explorer do wersji upstream 3.22.0. Backend korzysta teraz bezpośrednio z opublikowanego obrazu upstream, ponieważ 3.22.0 zawiera już naprawiony magazyn certyfikatów i libbrotli1, które dostarczała tymczasowa warstwa kompilacji.',
     fr_FR:
-      'Avec Flowee sélectionné, les transactions sont lues dans le bloc indiqué par Fulcrum BCH : les anciennes transactions et les coinbase s’affichent en entier, et un identifiant de transaction inconnu est signalé comme introuvable au lieu d’une transaction en attente vide.',
+      'Met à jour BCH Explorer vers la version amont 3.22.0. Le backend utilise désormais directement l’image publiée en amont, car la 3.22.0 inclut déjà le magasin de certificats corrigé et libbrotli1 fournis par la couche de compilation temporaire.',
   },
   migrations: {
     up: async ({ effects }) => {},
