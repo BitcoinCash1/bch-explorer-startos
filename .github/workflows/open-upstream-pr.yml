@@ -1,0 +1,134 @@
+name: Open upstream bump PR
+
+# Checks GHCR for a BCH Explorer release whose frontend and backend images both
+# exist and, when it is newer than Start9-Community/bch-explorer-startos master,
+# opens a pull request there from a branch in this fork. The pull request runs
+# the normal PR checks (including the shim check); nothing is published until a
+# maintainer merges it.
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional upstream tag override for testing
+        required: false
+  repository_dispatch:
+    types: [upstream-release]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: open-upstream-bump-pr
+  cancel-in-progress: false
+
+jobs:
+  open-pr:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout fork tooling
+        uses: actions/checkout@v7
+        with:
+          path: fork
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Open a bump pull request if a new upstream release exists
+        env:
+          FORK_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_TOKEN: ${{ secrets.UPSTREAM_PR_TOKEN }}
+          UPSTREAM_REPO: Start9-Community/bch-explorer-startos
+          FORK_REPO: BitcoinCash1/bch-explorer-startos
+          FORK_OWNER: BitcoinCash1
+          TAG_OVERRIDE: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PR_TOKEN" ]; then
+            echo "UPSTREAM_PR_TOKEN secret is required to open a pull request in $UPSTREAM_REPO" >&2
+            exit 1
+          fi
+
+          git clone --depth 1 --branch master "https://github.com/${UPSTREAM_REPO}.git" upstream
+          cd upstream
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          tags() {
+            local token
+            token=$(curl -fsS "https://ghcr.io/token?scope=repository:bitcoincash1/bch-explorer-$1:pull" | jq -r .token)
+            curl -fsS -H "Authorization: Bearer $token" \
+              "https://ghcr.io/v2/bitcoincash1/bch-explorer-$1/tags/list?n=1000" \
+              | jq -r '.tags[]' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -u
+          }
+          if [ -n "$TAG_OVERRIDE" ]; then
+            LATEST="${TAG_OVERRIDE#v}"
+          else
+            LATEST=$(comm -12 <(tags frontend) <(tags backend) | sort -V | tail -1)
+          fi
+          CURRENT=$(sed -nE "s/^[[:space:]]*version:[[:space:]]*'([^':]+):.*/\1/p" startos/versions/current.ts | head -1)
+          [ -n "$LATEST" ] && [ -n "$CURRENT" ]
+          echo "Newest upstream image: $LATEST; packaged in $UPSTREAM_REPO: $CURRENT"
+
+          if [ "$(printf '%s\n%s\n' "$CURRENT" "$LATEST" | sort -V | tail -1)" = "$CURRENT" ]; then
+            echo "Up to date; nothing to do"
+            exit 0
+          fi
+
+          BRANCH="auto-bump/upstream-${LATEST}"
+          OPEN=$(GH_TOKEN="$PR_TOKEN" gh api \
+            "repos/${UPSTREAM_REPO}/pulls?head=${FORK_OWNER}:${BRANCH}&state=open" --jq 'length')
+          if [ "$OPEN" != "0" ]; then
+            echo "A pull request for ${BRANCH} is already open in ${UPSTREAM_REPO}"
+            exit 0
+          fi
+
+          git switch -c "$BRANCH"
+          BEFORE=$(git rev-parse HEAD)
+          bash ../fork/scripts/auto-bump-pr.sh "$LATEST"
+          if [ "$(git rev-parse HEAD)" = "$BEFORE" ]; then
+            echo "No bump commit was created"
+            exit 0
+          fi
+
+          SHIM_STATUS=0
+          SHIM_OUTPUT=$(SHIMS_ROOT="$PWD" node ../fork/scripts/check-shims.mjs "$LATEST" 2>&1) || SHIM_STATUS=$?
+          printf '%s\n' "$SHIM_OUTPUT"
+
+          GH_TOKEN="$FORK_TOKEN" gh auth setup-git
+          GH_TOKEN="$FORK_TOKEN" git push "https://github.com/${FORK_REPO}.git" \
+            "HEAD:refs/heads/${BRANCH}" --force
+
+          if [ "$SHIM_STATUS" = "0" ]; then
+            SHIM_NOTE="> ✅ **Shim check passed** — every backend patch in \`startos/shims.ts\` matched the \`${LATEST}\` backend image."
+          else
+            SHIM_NOTE="> ⚠️ **Shim check failed** — update \`startos/shims.ts\` for the \`${LATEST}\` backend image before merging.
+
+          \`\`\`
+          ${SHIM_OUTPUT}
+          \`\`\`"
+          fi
+
+          BODY=$(cat <<EOF_BODY
+          ${SHIM_NOTE}
+
+          Bumps BCH Explorer to upstream ${LATEST} and sets the package version to ${LATEST}:0. Release notes are refreshed in all five locales and both image tags in \`startos/manifest/index.ts\` are updated by the fork's \`scripts/auto-bump-pr.sh\`.
+
+          Merging this pull request starts the normal Tag and Release workflow.
+          EOF_BODY
+          )
+          GH_TOKEN="$PR_TOKEN" gh pr create --repo "$UPSTREAM_REPO" --base master \
+            --head "${FORK_OWNER}:${BRANCH}" \
+            --title "feat: bump BCH Explorer to upstream ${LATEST}" --body "$BODY"
+
+          if [ "$SHIM_STATUS" != "0" ]; then
+            echo "Shim check failed; fix startos/shims.ts on ${BRANCH} before merging"
+            exit 1
+          fi
+        shell: bash
