@@ -1,18 +1,103 @@
 import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '3.14.6:3',
+  version: '3.22.0:0',
   releaseNotes: {
-    en_US:
-      'With Flowee selected, transactions are read from the block Fulcrum BCH names, so older transactions and coinbases load in full, and an unknown transaction id is reported as not found instead of as an empty pending transaction.',
-    es_ES:
-      'Con Flowee seleccionado, las transacciones se leen del bloque que indica Fulcrum BCH, de modo que las transacciones antiguas y las coinbase se cargan completas, y un identificador de transacción desconocido se muestra como no encontrado en lugar de como una transacción pendiente vacía.',
-    de_DE:
-      'Mit Flowee als Knoten werden Transaktionen aus dem Block gelesen, den Fulcrum BCH nennt. Ältere Transaktionen und Coinbase-Transaktionen werden dadurch vollständig geladen, und eine unbekannte Transaktions-ID wird als nicht gefunden gemeldet statt als leere ausstehende Transaktion.',
-    pl_PL:
-      'Gdy wybrany jest Flowee, transakcje są odczytywane z bloku wskazanego przez Fulcrum BCH, więc starsze transakcje i transakcje coinbase wczytują się w całości, a nieznany identyfikator transakcji jest zgłaszany jako nieznaleziony zamiast jako pusta oczekująca transakcja.',
-    fr_FR:
-      'Avec Flowee sélectionné, les transactions sont lues dans le bloc indiqué par Fulcrum BCH : les anciennes transactions et les coinbase s’affichent en entier, et un identifiant de transaction inconnu est signalé comme introuvable au lieu d’une transaction en attente vide.',
+    en_US: `Updates BCH Explorer to 3.22.0.
+
+**Features**
+
+- Address pages show recent activity as a strip of linked blocks
+- Stale blocks can be browsed
+- Transaction details show script bytes inline, with readable script and OP_RETURN text
+- Charts offer a logarithmic scale, and Goggles a four-year range
+
+**Fixes**
+
+- An address page now reports a transaction the node fails to return instead of leaving it out
+- Historical fiat prices are corrected
+
+**Security**
+
+- Includes the November 2026 Node.js security fixes
+
+[Full release notes](https://gitlab.melroy.org/bitcoincash/bitcoin-cash-explorer/-/releases)`,
+    es_ES: `Actualiza BCH Explorer a 3.22.0.
+
+**Novedades**
+
+- Las páginas de dirección muestran la actividad reciente como una franja de bloques enlazados
+- Se pueden explorar los bloques obsoletos
+- Los detalles de la transacción muestran los bytes del script en línea, con el texto legible del script y de OP_RETURN
+- Los gráficos ofrecen una escala logarítmica, y Goggles un rango de cuatro años
+
+**Correcciones**
+
+- Una página de dirección ahora informa de una transacción que el nodo no devuelve, en lugar de omitirla
+- Se corrigen los precios históricos en moneda fiduciaria
+
+**Seguridad**
+
+- Incluye las correcciones de seguridad de Node.js de noviembre de 2026
+
+[Notas de la versión completas](https://gitlab.melroy.org/bitcoincash/bitcoin-cash-explorer/-/releases)`,
+    de_DE: `Aktualisiert BCH Explorer auf 3.22.0.
+
+**Neu**
+
+- Adressseiten zeigen die jüngste Aktivität als Leiste verlinkter Blöcke
+- Veraltete Blöcke können eingesehen werden
+- Transaktionsdetails zeigen die Skript-Bytes direkt an, mit lesbarem Skript- und OP_RETURN-Text
+- Diagramme bieten eine logarithmische Skala und Goggles einen Zeitraum von vier Jahren
+
+**Korrekturen**
+
+- Eine Adressseite meldet jetzt eine Transaktion, die der Knoten nicht liefert, statt sie auszulassen
+- Historische Fiat-Preise sind korrigiert
+
+**Sicherheit**
+
+- Enthält die Node.js-Sicherheitskorrekturen vom November 2026
+
+[Vollständige Versionshinweise](https://gitlab.melroy.org/bitcoincash/bitcoin-cash-explorer/-/releases)`,
+    pl_PL: `Aktualizuje BCH Explorer do wersji 3.22.0.
+
+**Nowości**
+
+- Strony adresów pokazują ostatnią aktywność jako pasek bloków z odnośnikami
+- Można przeglądać przestarzałe bloki
+- Szczegóły transakcji pokazują bajty skryptu bezpośrednio, z czytelnym tekstem skryptu i OP_RETURN
+- Wykresy oferują skalę logarytmiczną, a Goggles czteroletni zakres
+
+**Poprawki**
+
+- Strona adresu zgłasza teraz transakcję, której węzeł nie zwrócił, zamiast ją pomijać
+- Poprawiono historyczne ceny w walutach fiat
+
+**Bezpieczeństwo**
+
+- Zawiera poprawki bezpieczeństwa Node.js z listopada 2026
+
+[Pełne informacje o wydaniu](https://gitlab.melroy.org/bitcoincash/bitcoin-cash-explorer/-/releases)`,
+    fr_FR: `Met à jour BCH Explorer vers 3.22.0.
+
+**Nouveautés**
+
+- Les pages d’adresse affichent l’activité récente sous forme d’une bande de blocs cliquables
+- Les blocs orphelins peuvent être consultés
+- Les détails d’une transaction affichent les octets du script en ligne, avec le texte lisible du script et de OP_RETURN
+- Les graphiques proposent une échelle logarithmique, et Goggles une plage de quatre ans
+
+**Corrections**
+
+- Une page d’adresse signale désormais une transaction que le nœud ne renvoie pas, au lieu de l’omettre
+- Les prix historiques en monnaie fiduciaire sont corrigés
+
+**Sécurité**
+
+- Inclut les correctifs de sécurité Node.js de novembre 2026
+
+[Notes de version complètes](https://gitlab.melroy.org/bitcoincash/bitcoin-cash-explorer/-/releases)`,
   },
   migrations: {
     up: async ({ effects }) => {},
