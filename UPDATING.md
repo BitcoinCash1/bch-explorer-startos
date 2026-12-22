@@ -32,9 +32,16 @@ pin is in `startos/manifest/index.ts`, at the `dockerTag` of `images.frontend` a
 
 ## Applying the bump
 
-1. Set both `dockerTag` values in `startos/manifest/index.ts` to the new version.
-   Then re-check every patch in `startos/shims.ts` against the new images. They are regex
-   and `sed`/`awk` replacements that no-op silently when their pattern stops matching, so
-   an upstream rename removes the fix rather than failing the build.
-2. Read the upstream release notes for changes to the backend files patched in
-   `startos/shims.ts`, and check the patched call sites still exist.
+The BitcoinCash1 fork opens a pull request here with the bump once both explorer
+images for a new upstream release exist on GHCR. To bump by hand, set both `dockerTag`
+values in `startos/manifest/index.ts` to the new version.
+
+Either way, every patch in `startos/shims.ts` must still apply to the new images:
+
+1. `node scripts/check-shims.mjs`, which CI runs on the pull request, applies each
+   `backendCompatPatch` replacement inside the pinned backend image and fails when one
+   no-ops. Port that patch to the new code, or remove it if upstream has fixed the
+   difference.
+2. Check the frontend `sed`/`awk` shims and `floweeRequireHook` against the new images
+   by hand; the script covers only `backendCompatPatch`. Read the upstream release
+   notes for changes to the files `startos/shims.ts` patches.
