@@ -104,11 +104,10 @@ export const main = sdk.setupMain(async ({ effects }) => {
   // The volume subpath is created with restrictive ownership and the backend
   // runs as a non-root user, so it cannot write `cache/tmp-cache.json` without
   // this. The directory is visible only inside this container.
-  await apiSub.exec([
-    'sh',
-    '-c',
-    'mkdir -p /backend/cache && chmod 777 /backend/cache',
-  ])
+  await apiSub.execFail(
+    ['sh', '-c', 'mkdir -p /backend/cache && chmod 777 /backend/cache'],
+    { user: 'root' },
+  )
 
   await apiSub.exec(['node', '-e', backendCompatPatch])
 
