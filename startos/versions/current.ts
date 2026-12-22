@@ -8,18 +8,18 @@ import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
 const ALLOW_DOWNGRADE = false
 
 export const current = VersionInfo.of({
-  version: '3.22.0:2',
+  version: '3.22.0:3',
   releaseNotes: {
     en_US:
-      'With Flowee selected, block indexing reads coinbase and block transactions directly from Flowee without Fulcrum BCH, confirmation height comes from the Flowee block header, and a missing transaction is reported as not found only after Fulcrum BCH has indexed the Flowee chain tip.',
+      'Uses the published 3.22.0 backend image directly, which already carries the certificate and Brotli fixes this package used to add. An output the node returns without a script no longer breaks a transaction page, and with Flowee selected the backend keeps its full memory limit.',
     es_ES:
-      'Con Flowee seleccionado, la indexación de bloques lee las transacciones coinbase y del bloque directamente desde Flowee sin Fulcrum BCH, la altura de confirmación proviene del encabezado del bloque de Flowee, y una transacción ausente solo se informa como no encontrada cuando Fulcrum BCH ya ha indexado la punta de la cadena de Flowee.',
+      'Usa directamente la imagen 3.22.0 publicada del backend, que ya incluye las correcciones de certificados y de Brotli que antes añadía este paquete. Una salida que el nodo devuelve sin script ya no rompe la página de una transacción, y con Flowee seleccionado el backend conserva su límite de memoria completo.',
     de_DE:
-      'Mit Flowee als Knoten liest die Blockindizierung Coinbase- und Blocktransaktionen direkt von Flowee ohne Fulcrum BCH, die Bestätigungshöhe stammt aus dem Flowee-Blockheader, und eine fehlende Transaktion wird erst als nicht gefunden gemeldet, wenn Fulcrum BCH die Flowee-Kettenspitze indexiert hat.',
+      'Verwendet direkt das veröffentlichte Backend-Image 3.22.0, das die Zertifikats- und Brotli-Korrekturen bereits enthält, die dieses Paket bisher ergänzt hat. Eine Ausgabe, die der Knoten ohne Skript liefert, lässt eine Transaktionsseite nicht mehr scheitern, und mit Flowee als Knoten behält das Backend sein volles Speicherlimit.',
     pl_PL:
-      'Gdy wybrany jest Flowee, indeksowanie bloków odczytuje transakcje coinbase i transakcje bloku bezpośrednio z Flowee bez Fulcrum BCH, wysokość potwierdzenia pochodzi z nagłówka bloku Flowee, a brakująca transakcja jest zgłaszana jako nieznaleziona dopiero po zindeksowaniu przez Fulcrum BCH aktualnego szczytu łańcucha Flowee.',
+      'Używa bezpośrednio opublikowanego obrazu backendu 3.22.0, który zawiera już poprawki certyfikatów i Brotli dodawane wcześniej przez ten pakiet. Wyjście zwrócone przez węzeł bez skryptu nie psuje już strony transakcji, a przy wybranym Flowee backend zachowuje pełny limit pamięci.',
     fr_FR:
-      'Avec Flowee sélectionné, l’indexation des blocs lit directement les transactions coinbase et les transactions du bloc depuis Flowee sans Fulcrum BCH, la hauteur de confirmation provient de l’en-tête de bloc Flowee, et une transaction absente n’est signalée comme introuvable qu’une fois que Fulcrum BCH a indexé la pointe de la chaîne Flowee.',
+      'Utilise directement l’image 3.22.0 publiée du backend, qui contient déjà les correctifs de certificats et de Brotli que ce paquet ajoutait. Une sortie renvoyée sans script par le nœud ne casse plus la page d’une transaction, et avec Flowee sélectionné le backend conserve toute sa limite de mémoire.',
   },
   migrations: {
     up: async ({ effects }) => {},
