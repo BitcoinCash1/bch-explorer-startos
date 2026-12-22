@@ -1,0 +1,35 @@
+name: Check shims
+
+# Covers backendCompatPatch only; the other shims in startos/shims.ts are
+# checked by hand on a bump (UPDATING.md).
+on:
+  pull_request:
+    branches: ['master']
+    paths:
+      - 'startos/shims.ts'
+      - 'startos/manifest/index.ts'
+      - 'startos/versions/current.ts'
+      - 'scripts/check-shims.mjs'
+      - '.github/workflows/check-shims.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Check backend shims against the pinned image
+        run: node scripts/check-shims.mjs

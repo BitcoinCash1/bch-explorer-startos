@@ -10,11 +10,13 @@ and `ghcr.io/bitcoincash1/bch-explorer-backend`.
 
 ## Determining the upstream version
 
-Read the latest upstream release tag:
+Read the latest upstream release tag. GitLab's API answers scripts with a
+proof-of-work challenge, so ask git:
 
 ```sh
-curl -s 'https://gitlab.melroy.org/api/v4/projects/bitcoincash%2Fbitcoin-cash-explorer/releases?per_page=1' \
-  | jq -r '.[0].tag_name'
+git ls-remote --tags --refs --sort=-v:refname \
+  https://gitlab.melroy.org/bitcoincash/bitcoin-cash-explorer.git \
+  | head -1 | sed 's|.*refs/tags/||'
 ```
 
 Then confirm images for it have actually been published — a release exists before
@@ -32,9 +34,18 @@ pin is in `startos/manifest/index.ts`, at the `dockerTag` of `images.frontend` a
 
 ## Applying the bump
 
-1. Set both `dockerTag` values in `startos/manifest/index.ts` to the new version.
-   Then re-check every patch in `startos/shims.ts` against the new images. They are regex
-   and `sed`/`awk` replacements that no-op silently when their pattern stops matching, so
-   an upstream rename removes the fix rather than failing the build.
-2. Read the upstream release notes for changes to the backend files patched in
-   `startos/shims.ts`, and check the patched call sites still exist.
+Tag and Release commits the bump to `master` when upstream publishes a release. To bump
+by hand, set both `dockerTag` values in `startos/manifest/index.ts` to the new version.
+
+Either way, every patch in `startos/shims.ts` must still apply to the new images:
+
+1. `node scripts/check-shims.mjs`, which the Check shims workflow runs on a pull request or by hand, applies each
+   `backendCompatPatch` replacement inside the pinned backend image and fails when one
+   no-ops. Port that patch to the new code, or remove it if upstream has fixed the
+   difference. A pattern that still matches does not show the patch is still needed:
+   delete every patch, frontend shims included, whose problem the new images already fix.
+2. Check the frontend `sed`/`awk` shims and `floweeRequireHook` against the new images
+   by hand; the script covers only `backendCompatPatch`. Read the upstream release notes
+   for changes to the files `startos/shims.ts` patches; the releases page needs a browser,
+   and `git log <old>..<new>` over a `--filter=blob:none` clone lists the commits behind
+   them.

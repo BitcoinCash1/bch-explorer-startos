@@ -5,9 +5,7 @@ import { sdk } from './sdk'
 import {
   backendCompatPatch,
   floweeRequireHook,
-  frontendHex2Ascii,
-  nginxMiningPoolsProxy,
-  nginxNetworkRoutes,
+  nginxRefuseInternalRoutes,
 } from './shims'
 import {
   apiPort,
@@ -139,9 +137,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     sdk.Mounts.of(),
     'web-sub',
   )
-  await webSub.exec(['sh', '-c', nginxMiningPoolsProxy])
-  await webSub.exec(['sh', '-c', nginxNetworkRoutes])
-  await webSub.exec(['sh', '-c', frontendHex2Ascii])
+  await webSub.exec(['sh', '-c', nginxRefuseInternalRoutes])
 
   return sdk.Daemons.of(effects)
     .addDaemon('db', {
@@ -178,6 +174,12 @@ export const main = sdk.setupMain(async ({ effects }) => {
             `rm -f /backend/package/bch-explorer.pid 2>/dev/null`,
             `STALE=$(ss -tlnp 2>/dev/null | grep ":${apiPort} " | sed "s/.*pid=//;s/,.*//")`,
             `if [ -n "$STALE" ]; then echo "[startup] killing stale backend PID $STALE"; kill -9 "$STALE" 2>/dev/null || true; sleep 1; fi`,
+            // A NODE_OPTIONS in `env` replaces the image's heap limit.
+            ...(node === 'flowee'
+              ? [
+                  `export NODE_OPTIONS="$NODE_OPTIONS --require /backend/cache/flowee-require-hook.js"`,
+                ]
+              : []),
             `exec ./start.sh`,
           ].join('\n'),
         ],
@@ -210,10 +212,6 @@ export const main = sdk.setupMain(async ({ effects }) => {
           STATISTICS_ENABLED: 'true',
           EXPLORER_AUDIT: 'true',
           EXPLORER_GOGGLES_INDEXING: 'true',
-          ...(node === 'flowee' && {
-            NODE_OPTIONS:
-              '--require /backend/cache/flowee-require-hook.js --use-openssl-ca',
-          }),
         },
       },
       ready: {
