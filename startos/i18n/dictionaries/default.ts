@@ -7,6 +7,7 @@ const dict = {
   'BCH Explorer has no frontend for the ${network} chain.': 2,
   'The selected node is not reachable yet. The explorer will connect once it is installed and running.': 3,
   'Fulcrum BCH is not reachable yet. Address and transaction history will be unavailable until it is.': 4,
+  'Cannot prepare the disk cache. Starting without it.': 36,
   Database: 5,
   'The database is ready': 6,
   'The database is starting': 7,

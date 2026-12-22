@@ -36,7 +36,8 @@ pin is in `startos/manifest/index.ts`, at the `dockerTag` of `images.frontend` a
 
 The BitcoinCash1 fork opens a pull request here with the bump once both explorer
 images for a new upstream release exist on GHCR. To bump by hand, set both `dockerTag`
-values in `startos/manifest/index.ts` to the new version.
+values in `startos/manifest/index.ts` to the new version. If the backend image's
+UID or GID changes, update the cache ownership in `startos/main.ts`.
 
 Either way, every patch in `startos/shims.ts` must still apply to the new images:
 
