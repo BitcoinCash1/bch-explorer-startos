@@ -1,8 +1,7 @@
 name: Check shims
 
-# Every backend patch in startos/shims.ts is a regex replacement that no-ops
-# silently when upstream moves its call site. Run them against the backend
-# image pinned in the manifest and fail when any patch stops matching.
+# Covers backendCompatPatch only; the other shims in startos/shims.ts are
+# checked by hand on a bump (UPDATING.md).
 on:
   pull_request:
     branches: ['master']

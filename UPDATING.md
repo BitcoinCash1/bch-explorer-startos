@@ -32,19 +32,16 @@ pin is in `startos/manifest/index.ts`, at the `dockerTag` of `images.frontend` a
 
 ## Applying the bump
 
-The BitcoinCash1 fork's upstream check opens a pull request here with the version
-and image-tag bump whenever both explorer images for a new upstream release
-exist on GHCR. Pull requests touching `startos/shims.ts`,
-`startos/manifest/index.ts` or `startos/versions/current.ts` run
-`scripts/check-shims.mjs` in CI.
+The BitcoinCash1 fork opens a pull request here with the bump once both explorer
+images for a new upstream release exist on GHCR. To bump by hand, set both `dockerTag`
+values in `startos/manifest/index.ts` to the new version.
 
-To bump by hand:
+Either way, every patch in `startos/shims.ts` must still apply to the new images:
 
-1. Set both `dockerTag` values in `startos/manifest/index.ts` to the new version.
-   Then check every patch in `startos/shims.ts` against the new images with
-   `node scripts/check-shims.mjs` (or pass the tag explicitly:
-   `node scripts/check-shims.mjs 3.22.0`). It fails when any backend replacement
-   no longer matches, instead of letting the patch silently no-op at start.
-2. Read the upstream release notes for changes to the backend files patched in
-   `startos/shims.ts`, port or remove patches for moved call sites, and check the
-   frontend `sed`/`awk` shims as well.
+1. `node scripts/check-shims.mjs`, which CI runs on the pull request, applies each
+   `backendCompatPatch` replacement inside the pinned backend image and fails when one
+   no-ops. Port that patch to the new code, or remove it if upstream has fixed the
+   difference.
+2. Check the frontend `sed`/`awk` shims and `floweeRequireHook` against the new images
+   by hand; the script covers only `backendCompatPatch`. Read the upstream release
+   notes for changes to the files `startos/shims.ts` patches.
