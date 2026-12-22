@@ -23,7 +23,7 @@ export const repairMariaDb = sdk.Action.withoutInput(
       effects,
       { imageId: 'db' },
       sdk.Mounts.of().mountVolume({
-        volumeId: 'db',
+        volume: sdk.volumes.db,
         subpath: null,
         mountpoint: '/var/lib/mysql',
         readonly: false,

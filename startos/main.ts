@@ -60,7 +60,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     effects,
     { imageId: 'backend' },
     sdk.Mounts.of().mountVolume({
-      volumeId: 'main',
+      volume: sdk.volumes.main,
       subpath: '/cache',
       mountpoint: '/backend/cache',
       readonly: false,
@@ -123,7 +123,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     effects,
     { imageId: 'db' },
     sdk.Mounts.of().mountVolume({
-      volumeId: 'db',
+      volume: sdk.volumes.db,
       subpath: `/${network}`,
       mountpoint: '/var/lib/mysql',
       readonly: false,

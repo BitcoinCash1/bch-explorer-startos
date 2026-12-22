@@ -16,6 +16,7 @@ export const current = VersionInfo.of({
 
 - An address page now reports a transaction the node fails to return instead of leaving it out
 - Historical fiat prices are corrected
+- A health check no longer gets stuck, and stopping the service no longer takes longer than it should
 
 **Security**
 
@@ -35,6 +36,7 @@ export const current = VersionInfo.of({
 
 - Una página de dirección ahora informa de una transacción que el nodo no devuelve, en lugar de omitirla
 - Se corrigen los precios históricos en moneda fiduciaria
+- Una comprobación de estado ya no se queda bloqueada y detener el servicio ya no tarda más de lo debido
 
 **Seguridad**
 
@@ -54,6 +56,7 @@ export const current = VersionInfo.of({
 
 - Eine Adressseite meldet jetzt eine Transaktion, die der Knoten nicht liefert, statt sie auszulassen
 - Historische Fiat-Preise sind korrigiert
+- Eine Zustandsprüfung bleibt nicht mehr hängen, und das Stoppen des Dienstes dauert nicht mehr länger als nötig
 
 **Sicherheit**
 
@@ -73,6 +76,7 @@ export const current = VersionInfo.of({
 
 - Strona adresu zgłasza teraz transakcję, której węzeł nie zwrócił, zamiast ją pomijać
 - Poprawiono historyczne ceny w walutach fiat
+- Kontrola stanu już się nie zawiesza, a zatrzymanie usługi nie trwa już dłużej, niż powinno
 
 **Bezpieczeństwo**
 
@@ -92,6 +96,7 @@ export const current = VersionInfo.of({
 
 - Une page d’adresse signale désormais une transaction que le nœud ne renvoie pas, au lieu de l’omettre
 - Les prix historiques en monnaie fiduciaire sont corrigés
+- Une vérification d’état ne reste plus bloquée et l’arrêt du service ne prend plus plus de temps que nécessaire
 
 **Sécurité**
 
