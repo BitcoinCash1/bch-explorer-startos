@@ -24,9 +24,9 @@ const dict = {
   // actions/selectNode.ts
   'Select Node Backend': 16,
   'Choose which Bitcoin Cash node the explorer reads chain data from.': 17,
-  'The explorer restarts and re-indexes against the new node, which takes a while.': 18,
+  'The explorer restarts. It indexes again only if the new node is on another chain, which takes a while.': 18,
   'Node Backend': 19,
-  'Choose the node you have installed. The explorer then raises a task on it:\n- Bitcoin Cash Node: turn the transaction index on\n- Bitcoin Cash Daemon: turn pruning off and the transaction index on\n- Flowee the Hub: register the login the explorer uses\n- Knuth: turn JSON-RPC and the full database mode on': 20,
+  'Choose the node you have installed. The explorer then raises a task on it:\n- Bitcoin Cash Node: turn pruning off and the transaction index on\n- Bitcoin Cash Daemon: turn pruning off and the transaction index on\n- Flowee the Hub: register the login the explorer uses\n- Knuth: turn JSON-RPC and the full database mode on': 20,
   'Bitcoin Cash Node': 21,
   'Bitcoin Cash Daemon': 22,
   'Flowee the Hub': 23,
@@ -37,7 +37,6 @@ const dict = {
   'Choose which Bitcoin Cash node the explorer reads from': 24,
 
   // dependencies.ts
-  'BCH Explorer looks up arbitrary transactions, which needs the full transaction index': 25,
   'BCH Explorer looks up arbitrary transactions, which needs an unpruned node and the full transaction index': 26,
   'BCH Explorer reads the chain from Knuth over JSON-RPC, which needs JSON-RPC enabled and the full database mode': 37,
 
@@ -50,6 +49,9 @@ const dict = {
   'No tc.log was present. Nothing was changed.': 33,
   'Removed ${count} tc.log file(s). MariaDB recreates a clean log when the explorer next starts. Indexed data was not deleted.': 34,
   Node: 35,
+  'The explorer reads blocks from the node': 39,
+  'The explorer gets no blocks from the node. Check that the node is running. If its login was removed on Flowee, run Select Node Backend again.': 40,
+  'Nothing to repair': 41,
 } as const
 
 /**

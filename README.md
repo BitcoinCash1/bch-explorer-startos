@@ -62,7 +62,7 @@ What those patches cover is worth knowing, because it is the reason this package
 
 **Blocks indexed with a placeholder coinbase keep a zero reward and an unknown miner.** Before 3.22.0:1 the explorer substituted placeholders for transactions Flowee could not find. Rebuilding that chain's index, as a fresh install does, replaces those rows.
 
-**The backend also refuses to start while its PID file exists**, so its command removes a stale one and kills any process still holding the port before launching — otherwise one crash wedges every restart after it.
+**The backend also refuses to start when the PID in its file belongs to a running node process**, and a crash leaves that file behind. Its command therefore removes the file and kills any process still holding the port before launching.
 
 ## Volume and Data Layout
 
@@ -78,7 +78,7 @@ Two volumes, plus a read-only view of what the selected node publishes for its d
 
 **Only what the node publishes for its dependents is mounted, and only into the package's own container.** The explorer never reads the chain from disk — what it needs from that mount is which chain the node is on and, for every node except Flowee, the RPC credentials published there. The read is reactive, so a node that switches chains or changes its RPC login restarts the explorer onto it, bringing up that chain's database and frontend.
 
-**The cache directory is made world-writable at start**, because the mounted subpath arrives with restrictive ownership and the backend runs unprivileged. It is visible only inside that container.
+**The cache directory is given to the backend's user at start** (`1000:1000`, mode `0700`), because the mounted subpath arrives owned by root and the backend runs unprivileged.
 
 ## File Models
 
@@ -110,7 +110,7 @@ Five declared: an indexer that is always required, and four nodes of which **exa
 
 **Bitcoin Cash Daemon needs a third check**, because it serves RPC over its own TLS which the explorer backend cannot speak — so it is dialed through that package's plaintext proxy, and the proxy is a binding that has to be up in its own right.
 
-**The node needs configuring, and the package asks for it.** The explorer looks up arbitrary transactions, which requires a full transaction index — and on one node an unpruned chain as well. So selecting a node raises a `critical` task **on that node**, pre-filled and locked to exactly those settings, recurring rather than one-shot so turning the index off later brings the prompt back. On Knuth the task turns JSON-RPC on and sets the full database mode instead, since Knuth serves RPC only when enabled and keeps transaction data only in that mode.
+**The node needs configuring, and the package asks for it.** The explorer looks up arbitrary transactions, which requires a full transaction index — and on Bitcoin Cash Node and Bitcoin Cash Daemon an unpruned chain as well. So selecting a node raises a `critical` task **on that node**, pre-filled and locked to exactly those settings, recurring rather than one-shot so turning the index off later brings the prompt back. On Knuth the task turns JSON-RPC on and sets the full database mode instead, since Knuth serves RPC only when enabled and keeps transaction data only in that mode.
 
 **Flowee is handled differently**, and deliberately: it keeps only a hash of each RPC password and cannot report its current input, so a recurring "does the input match" task would re-appear forever no matter how many times it was answered. Its credential task is raised once by the node-selection action instead.
 
@@ -140,7 +140,9 @@ Fulcrum BCH must also be installed and synced. Until it is, the explorer runs bu
 
 If the explorer cannot set permissions on its disk cache, it logs a warning and starts without disk caching.
 
-**A chain the explorer has no frontend for is fatal**, and that is the one case where the start does throw: there is nothing sensible to render.
+**On a chain the explorer has no frontend for, no daemon starts.** The service shows a single failing "Node" check that names the chain.
+
+**The first start on each chain needs outbound clearnet.** The backend downloads the list of mining pools from GitHub and exits with "Missing pools metadata" while its database holds none. The list is then in that chain's database, so later starts work without it. A restore starts with an empty database and needs the download again.
 
 ## Actions
 
@@ -151,7 +153,7 @@ Two actions.
 Chooses which of the four Bitcoin Cash nodes the explorer reads from.
 
 - **What it changes:** the selection, and through it the dependency, the mount, the RPC address, and which node-side task is raised.
-- **Cost:** the explorer restarts.
+- **Cost:** the explorer restarts. The database belongs to the chain, so it indexes again only when the new node is on another chain.
 - **Choosing Flowee raises its credential task** from here rather than from the dependency declaration — see [Dependencies](#dependencies).
 
 ### Repair MariaDB
@@ -159,7 +161,7 @@ Chooses which of the four Bitcoin Cash nodes the explorer reads from.
 Deletes MariaDB's transaction-coordinator log. Start the explorer again afterwards; MariaDB recreates a clean log on that start.
 
 - **For one specific failure**: a database that crash-loops after an unclean shutdown or a full disk, reporting a bad magic header in that log.
-- **Indexed explorer data is kept.** Only the coordinator log is removed.
+- **Indexed explorer data is kept.** Only the coordinator log is removed. When there is none, the result says "Nothing to repair".
 - **A StartOS rebuild does not remove that file**, which is why this action exists at all.
 - **Runnable only while the explorer is stopped**, so the log is never removed from under a running database.
 
@@ -177,17 +179,20 @@ The node-side configuration task is **recurring**: it re-raises whenever the nod
 
 ## Health Checks
 
-Three checks, one per daemon.
+Four checks: one per daemon, and one for the connection to the node.
 
-| Check | Displayed as | Method                           |
-| ----- | ------------ | -------------------------------- |
-| `db`  | "Database"   | The database port is listening   |
-| `api` | "API"        | The backend's port is listening  |
-| `web` | "Web UI"     | The frontend's port is listening |
+| Check  | Displayed as | Method                                                                                         |
+| ------ | ------------ | ---------------------------------------------------------------------------------------------- |
+| `db`   | "Database"   | The database port is listening                                                                 |
+| `api`  | "API"        | The backend's port is listening                                                                |
+| `web`  | "Web UI"     | The frontend's port is listening                                                               |
+| `node` | "Node"       | The backend answers `/api/v1/blocks/tip/height`, which it does once it has read the node's tip |
 
 The chain runs in order — the frontend waits for the backend, which waits for the database — so a failure at the bottom shows as the layers above never starting.
 
-**When the selected node is not installed, none of the three daemons starts.** The service shows a single failing "Node" check saying so instead, and comes up on its own once the node publishes.
+**`node` does not hold back the frontend.** The backend opens its port and retries when the node is stopped or refuses its login, so without this check every other one is green while the explorer stays empty. An unanswered task on the node is not the cause: StartOS does not start the explorer while that task is open. A login that was removed on Flowee is registered again by running Select Node Backend.
+
+**When the selected node is not installed, or is on a chain without a frontend, none of the three daemons starts.** The service shows only a failing "Node" check saying so, and comes up on its own once the node publishes a chain the explorer can render.
 
 ## Backups and Restore
 
@@ -204,11 +209,11 @@ What is kept is `store.json`, on the `main` volume: the node selection, and **th
 1. **x86_64 is native; ARM is emulated.** The upstream images are published for one architecture only.
 2. **The images are patched at start**, because they cannot be rebuilt here. Each patch no-ops if upstream has fixed the underlying difference.
 3. **One chain at a time.** The frontend is pinned to the node's chain and the other selectors are disabled.
-4. **Regtest is not supported** — the explorer has no frontend for it, and the start fails rather than rendering nothing.
-5. **Lookups by transaction ID need a full transaction index.** With Flowee, Fulcrum provides that index. On other nodes, the node provides it, and one of them also needs an unpruned chain.
+4. **Regtest and testnet3 are not supported** — the explorer has no frontend for them, and the "Node" check fails instead.
+5. **Lookups by transaction ID need a full transaction index.** With Flowee, Fulcrum provides that index. On other nodes, the node provides it, and Bitcoin Cash Node and Bitcoin Cash Daemon also need an unpruned chain.
 6. **Both the node and the indexer must be synced**, not merely running.
 7. **No authentication.** The explorer is public data, but it is also a window onto which chain you run.
-8. **Some frontend content is fetched from upstream's own service**, including historical prices and the services endpoint baked into the image's configuration.
+8. **Some content comes from outside.** The list of mining pools is downloaded from GitHub, which the first start on each chain needs. Historical prices and the services endpoint baked into the image's configuration come from upstream's own service.
 9. **The index is not backed up**, by design — a restore re-indexes from the node.
 
 ---
@@ -254,10 +259,11 @@ actions:
   - repair-mariadb # only while stopped; deletes tc.log only, which a StartOS rebuild does not
 tasks:
   - { action: select-node, severity: critical } # install
-  - { on: <chosen node>, action: autoconfig, severity: critical, once: false } # txindex
+  - { on: <chosen node>, action: autoconfig, severity: critical, once: false } # txindex, unpruned
   - { on: flowee, action: create-dependent-credential, severity: critical } # from the action
 health_checks:
   - db # displayed "Database"
   - api # displayed "API"
   - web # displayed "Web UI"
+  - node # displayed "Node"; the backend has read the node's tip
 ```

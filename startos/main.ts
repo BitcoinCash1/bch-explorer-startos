@@ -1,4 +1,3 @@
-import { FileHelper } from '@start9labs/start-sdk'
 import { storeJson } from './fileModels/store.json'
 import { i18n } from './i18n'
 import { sdk } from './sdk'
@@ -19,7 +18,7 @@ import {
 } from './utils'
 
 const cacheMountpoint = '/backend/cache'
-const floweeHookFilename = 'flowee-require-hook.js'
+const floweeHookPath = '/backend/flowee-require-hook.js'
 
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info(i18n('Starting BCH Explorer'))
@@ -30,31 +29,32 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const node = store?.nodePackageId ?? 'bitcoincashd'
   const dbPassword = store?.dbPassword ?? ''
 
-  const nodeRpc = await readNodeRpc(effects, node)
-  if (!nodeRpc) {
-    return sdk.Daemons.of(effects).addHealthCheck('node', {
+  // Nothing can run without a usable node. `main` re-runs once the node changes.
+  const nodeFailure = (message: string) =>
+    sdk.Daemons.of(effects).addHealthCheck('node', {
       ready: {
         display: i18n('Node'),
         gracePeriod: 0,
         trigger: sdk.trigger.onceTrigger,
-        fn: async () =>
-          ({
-            result: 'failure',
-            message: i18n(
-              'The ${node} node is not installed, or is too old to share its network and RPC login. Install or update it, then start it.',
-              { node },
-            ),
-          }) as const,
+        fn: async () => ({ result: 'failure', message }) as const,
       },
       requires: [],
     })
+
+  const nodeRpc = await readNodeRpc(effects, node)
+  if (!nodeRpc) {
+    return nodeFailure(
+      i18n(
+        'The ${node} node is not installed, or is too old to share its network and RPC login. Install or update it, then start it.',
+        { node },
+      ),
+    )
   }
-  const nodeNetwork = nodeRpc.network
-  const network = explorerNetwork(nodeNetwork)
+  const network = explorerNetwork(nodeRpc.network)
   if (!network) {
-    throw new Error(
+    return nodeFailure(
       i18n('BCH Explorer has no frontend for the ${network} chain.', {
-        network: nodeNetwork,
+        network: nodeRpc.network,
       }),
     )
   }
@@ -123,10 +123,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
   await apiSub.exec(['node', '-e', backendCompatPatch])
 
   if (node === 'flowee') {
-    await FileHelper.string({
-      base: sdk.volumes.main,
-      subpath: `/cache/${floweeHookFilename}`,
-    }).write(effects, floweeRequireHook)
+    await apiSub.writeFile(floweeHookPath, floweeRequireHook)
   }
 
   const dbSub = sdk.SubContainer.of(
@@ -175,8 +172,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
     .addDaemon('api', {
       subcontainer: apiSub,
       exec: {
-        // `start.sh` refuses to start while its PID file is present, so a
-        // crashed backend would otherwise wedge every subsequent restart.
+        // The backend refuses to start when the PID in its file belongs to a
+        // running node process, and a crash leaves that file behind.
         command: [
           'sh',
           '-c',
@@ -187,7 +184,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             // A NODE_OPTIONS in `env` replaces the image's heap limit.
             ...(node === 'flowee'
               ? [
-                  `export NODE_OPTIONS="$NODE_OPTIONS --require ${cacheMountpoint}/${floweeHookFilename}"`,
+                  `export NODE_OPTIONS="$NODE_OPTIONS --require ${floweeHookPath}"`,
                 ]
               : []),
             `exec ./start.sh`,
@@ -250,7 +247,6 @@ export const main = sdk.setupMain(async ({ effects }) => {
           // `ROOT_NETWORK` pins the UI to it; mainnet is the default route and
           // takes the empty value.
           MAINNET_ENABLED: String(network === 'mainnet'),
-          TESTNET_ENABLED: String(network === 'testnet'),
           TESTNET4_ENABLED: String(network === 'testnet4'),
           CHIPNET_ENABLED: String(network === 'chipnet'),
           SCALENET_ENABLED: String(network === 'scalenet'),
@@ -291,6 +287,29 @@ export const main = sdk.setupMain(async ({ effects }) => {
             }),
             errorMessage: i18n('The web interface is starting'),
           }),
+      },
+      requires: ['api'],
+    })
+    .addHealthCheck('node', {
+      ready: {
+        display: i18n('Node'),
+        gracePeriod: 60_000,
+        trigger: sdk.trigger.cooldownTrigger(15_000),
+        // The backend opens its port and retries forever when the node is stopped or
+        // refuses its login. It answers this route once it has read the tip.
+        fn: (signal) =>
+          sdk.healthCheck.checkWebUrl(
+            effects,
+            `http://127.0.0.1:${apiPort}/api/v1/blocks/tip/height`,
+            {
+              accept: (response) => response.ok,
+              signal,
+              successMessage: i18n('The explorer reads blocks from the node'),
+              errorMessage: i18n(
+                'The explorer gets no blocks from the node. Check that the node is running. If its login was removed on Flowee, run Select Node Backend again.',
+              ),
+            },
+          ),
       },
       requires: ['api'],
     })

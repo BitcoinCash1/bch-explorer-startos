@@ -21,7 +21,7 @@ synced before it is usable.
 1. Install and sync a Bitcoin Cash node — **Bitcoin Cash Node**, **Bitcoin Cash Daemon**, **Flowee the Hub** or **Knuth**.
 2. Install and sync **Fulcrum BCH**.
 3. Run **Select Node Backend** and choose the node you installed. BCH Explorer asks for this before it will start.
-4. Answer the task that then appears on the node you chose. Bitcoin Cash Node and Bitcoin Cash Daemon are asked to turn on transaction indexing; Flowee is asked to register a login for the explorer; Knuth is asked to turn on JSON-RPC and the full database mode. Each opens pre-filled — confirm it.
+4. Answer the task that then appears on the node you chose. Bitcoin Cash Node and Bitcoin Cash Daemon are asked to turn pruning off and transaction indexing on; Flowee is asked to register a login for the explorer; Knuth is asked to turn on JSON-RPC and the full database mode. Each opens pre-filled — confirm it.
 5. Start BCH Explorer and open its **Web UI** from the Dashboard tab.
 
 The explorer follows whichever chain your node is on. If you later switch the
@@ -44,8 +44,9 @@ that and can run for several hours; the dashboard fills in as it goes.
 ### Select Node Backend
 
 Changes which node the explorer reads from. Choosing a different one restarts the
-explorer and re-indexes against it, which takes a while — and you will be asked
-to answer that node's setup task afterwards.
+explorer, and you will be asked to answer that node's setup task afterwards. The
+index is kept per chain, so the explorer indexes again only if the new node is on
+another chain.
 
 ### Repair MariaDB
 
@@ -61,6 +62,12 @@ Start the explorer again; MariaDB recreates a clean `tc.log` on that start.
 
 ## Limitations
 
+- **The first start on each chain needs outbound clearnet.** The explorer
+  downloads its list of mining pools from GitHub once per chain, and again after
+  a restore. Until it has the list, the **API** health check stays on starting.
+  If your server has no clearnet route, open BCH Explorer's **Actions** tab and
+  use **Set Outbound Gateway** under the StartOS heading. Later starts work
+  without it.
 - **Pool logos are served from this package.** Unnamed chipnet miners still
   show the Unknown icon because they have no known coinbase tag. The **BCH/USD
   price chart** still needs outbound clearnet: open BCH Explorer's **Actions**
@@ -72,7 +79,7 @@ Start the explorer again; MariaDB recreates a clean `tc.log` on that start.
   read transactions from a known block directly from Flowee. Blocks indexed
   with a placeholder coinbase before version 3.22.0:1 keep a reward of 0 and an
   Unknown miner until that chain's index is rebuilt, as a fresh install does.
-- **A node on regtest will not work.** The explorer has no regtest interface and
-  reports an error instead of starting.
+- **A node on regtest or testnet3 will not work.** The explorer has no interface
+  for these chains and shows a failing **Node** health check instead of starting.
 - **There is no Lightning section.** Bitcoin Cash has no Lightning Network, so
   the Lightning explorer in upstream Mempool does not apply.

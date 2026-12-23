@@ -33,6 +33,9 @@ const bitcoincashd = sdk.Dependency.optional('bitcoincashd', {
   enabled: async ({ effects }) => selected(effects, 'bitcoincashd'),
 }).withInit(async (effects) => {
   if (!(await confirmed(effects))) return
+  // BCHN writes `prune` only when it is above 0, so `prune: 0` in `accept`
+  // could never match. It turns txindex off whenever it prunes, so
+  // `txindex: true` alone proves an unpruned node.
   await sdk.action.createTask(
     effects,
     'bitcoincashd',
@@ -42,11 +45,11 @@ const bitcoincashd = sdk.Dependency.optional('bitcoincashd', {
       input: {
         kind: 'partial',
         accept: [{ txindex: true }],
-        set: { txindex: true },
+        set: { prune: 0, txindex: true },
       },
       when: { condition: 'input-not-matches', once: false },
       reason: i18n(
-        'BCH Explorer looks up arbitrary transactions, which needs the full transaction index',
+        'BCH Explorer looks up arbitrary transactions, which needs an unpruned node and the full transaction index',
       ),
     },
   )

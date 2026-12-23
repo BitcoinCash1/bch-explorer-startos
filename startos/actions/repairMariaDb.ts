@@ -30,7 +30,7 @@ export const repairMariaDb = sdk.Action.withoutInput(
       }),
       'repair-mariadb',
       async (sub) => {
-        const listed = await sub.exec([
+        const listed = await sub.execFail([
           'sh',
           '-c',
           'find /var/lib/mysql -name tc.log -print',
@@ -39,7 +39,7 @@ export const repairMariaDb = sdk.Action.withoutInput(
           .toString()
           .split('\n')
           .filter((line) => line.trim().length > 0).length
-        await sub.exec([
+        await sub.execFail([
           'sh',
           '-c',
           'rm -f /var/lib/mysql/tc.log /var/lib/mysql/*/tc.log',
@@ -48,7 +48,8 @@ export const repairMariaDb = sdk.Action.withoutInput(
     )
     return {
       version: '1',
-      title: i18n('MariaDB repaired'),
+      title:
+        removed === 0 ? i18n('Nothing to repair') : i18n('MariaDB repaired'),
       message:
         removed === 0
           ? i18n('No tc.log was present. Nothing was changed.')
