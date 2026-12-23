@@ -85,28 +85,20 @@ export const readNodeRpc = async (effects: T.Effects, node: NodeId) => {
 }
 
 /**
- * The chains the explorer itself can render. Each node package names its own
- * networks slightly differently — BCHN says `testnet3` where Flowee says
- * `testnet` — so `explorerNetwork` maps a node's name onto one of these, and
- * returns `null` for a chain the explorer has no frontend for (regtest).
+ * The chains the explorer itself can render. The nodes use the same names.
+ * `explorerNetwork` returns `null` for a chain the explorer has no frontend
+ * for: regtest, and testnet3, which Flowee calls `testnet`.
  */
 export const EXPLORER_NETWORKS = [
   'mainnet',
-  'testnet',
   'testnet4',
   'chipnet',
   'scalenet',
 ] as const
 export type ExplorerNetwork = (typeof EXPLORER_NETWORKS)[number]
 
-export const explorerNetwork = (
-  nodeNetwork: string,
-): ExplorerNetwork | null => {
-  const mapped = nodeNetwork === 'testnet3' ? 'testnet' : nodeNetwork
-  return EXPLORER_NETWORKS.includes(mapped as ExplorerNetwork)
-    ? (mapped as ExplorerNetwork)
-    : null
-}
+export const explorerNetwork = (nodeNetwork: string): ExplorerNetwork | null =>
+  EXPLORER_NETWORKS.find((network) => network === nodeNetwork) ?? null
 
 /**
  * Which binding each node publishes its JSON-RPC on, and — where the port moves
@@ -126,8 +118,7 @@ const RPC_BINDINGS: Record<
     // Unlike BCHD and Flowee, the BCHN package does not export its host ids —
     // `interfaces.ts` there names this group with the same literal.
     hostId: 'rpc',
-    port: (network) =>
-      bchnNetworkPorts[network === 'testnet' ? 'testnet3' : network].rpc,
+    port: (network) => bchnNetworkPorts[network].rpc,
     ssl: false,
   },
   bchd: { hostId: bchdPlaintextHostId, port: () => bchdPlaintextPort },
@@ -135,14 +126,13 @@ const RPC_BINDINGS: Record<
   // Knuth remaps RPC per chain like BCHN; its host group is named `rpc` too.
   'knuth-bch': {
     hostId: knuthRpcHostId,
-    port: (network) =>
-      knuthNetworkPorts[network === 'testnet' ? 'testnet3' : network].rpc,
+    port: (network) => knuthNetworkPorts[network].rpc,
     ssl: false,
   },
 }
 
 /**
- * The selected node's JSON-RPC bridge address (`<osIp>:<assigned port>`).
+ * The selected node's JSON-RPC bridge address (`startos.internal:<assigned port>`).
  * `null` while the node is absent — the caller then leaves the explorer's
  * `CORE_RPC_HOST` unset rather than dialing an address that cannot answer, and
  * the `.const()` heals the moment the node appears.
@@ -176,7 +166,7 @@ export const electrumBridge = (effects: T.Effects) =>
     })
     .const()
 
-/** Split a bridge address (`<ipv4>:<port>`) into the pair the explorer's env expects. */
+/** Split a bridge address (`<host>:<port>`) into the pair the explorer's env expects. */
 export const hostPort = (addr: string) => {
   const i = addr.lastIndexOf(':')
   return { host: addr.slice(0, i), port: addr.slice(i + 1) }

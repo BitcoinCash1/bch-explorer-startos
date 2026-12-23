@@ -14,7 +14,7 @@ export const selectNode = sdk.Action.withInput(
       'Choose which Bitcoin Cash node the explorer reads chain data from.',
     ),
     warning: i18n(
-      'The explorer restarts and re-indexes against the new node, which takes a while.',
+      'The explorer restarts. It indexes again only if the new node is on another chain, which takes a while.',
     ),
     allowedStatuses: 'any',
     group: null,
@@ -25,7 +25,7 @@ export const selectNode = sdk.Action.withInput(
     nodePackageId: Value.select({
       name: i18n('Node Backend'),
       description: i18n(
-        'Choose the node you have installed. The explorer then raises a task on it:\n- Bitcoin Cash Node: turn the transaction index on\n- Bitcoin Cash Daemon: turn pruning off and the transaction index on\n- Flowee the Hub: register the login the explorer uses\n- Knuth: turn JSON-RPC and the full database mode on',
+        'Choose the node you have installed. The explorer then raises a task on it:\n- Bitcoin Cash Node: turn pruning off and the transaction index on\n- Bitcoin Cash Daemon: turn pruning off and the transaction index on\n- Flowee the Hub: register the login the explorer uses\n- Knuth: turn JSON-RPC and the full database mode on',
       ),
       default: null,
       values: {

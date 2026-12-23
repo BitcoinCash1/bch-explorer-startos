@@ -36,6 +36,8 @@ pin is in `startos/manifest/index.ts`, at the `dockerTag` of `images.frontend` a
 
 Tag and Release commits the bump to `master` when upstream publishes a release. To bump
 by hand, set both `dockerTag` values in `startos/manifest/index.ts` to the new version.
+If the backend image's UID or GID changes, update the cache ownership in
+`startos/main.ts`.
 
 Either way, every patch in `startos/shims.ts` must still apply to the new images:
 
