@@ -37,6 +37,7 @@ export default {
     33: 'No había ningún tc.log. No se ha cambiado nada.',
     34: 'Se eliminaron ${count} archivo(s) tc.log. MariaDB vuelve a crear un registro limpio la próxima vez que se inicie el explorador. Los datos indexados no se han eliminado.',
     35: 'Nodo',
+    36: 'No se pudo preparar la caché en disco. El explorador funcionará sin ella.',
   },
   de_DE: {
     0: 'BCH Explorer wird gestartet',
@@ -74,6 +75,7 @@ export default {
     33: 'Es war keine tc.log vorhanden. Es wurde nichts geändert.',
     34: '${count} tc.log-Datei(en) entfernt. MariaDB legt beim nächsten Start des Explorers ein sauberes Protokoll an. Indizierte Daten wurden nicht gelöscht.',
     35: 'Knoten',
+    36: 'Der Festplatten-Cache konnte nicht vorbereitet werden. Der Explorer läuft ohne ihn.',
   },
   pl_PL: {
     0: 'Uruchamianie BCH Explorer',
@@ -111,6 +113,7 @@ export default {
     33: 'Nie było pliku tc.log. Nic nie zmieniono.',
     34: 'Usunięto ${count} plik(ów) tc.log. MariaDB utworzy czysty dziennik przy następnym uruchomieniu eksploratora. Zindeksowane dane nie zostały usunięte.',
     35: 'Węzeł',
+    36: 'Nie udało się przygotować pamięci podręcznej na dysku. Eksplorator będzie działać bez niej.',
   },
   fr_FR: {
     0: 'Démarrage de BCH Explorer',
@@ -148,5 +151,6 @@ export default {
     33: 'Aucun tc.log n’était présent. Rien n’a été modifié.',
     34: '${count} fichier(s) tc.log supprimé(s). MariaDB recrée un journal propre au prochain démarrage de l’explorateur. Les données indexées n’ont pas été supprimées.',
     35: 'Nœud',
+    36: "Impossible de préparer le cache sur disque. L'explorateur fonctionnera sans lui.",
   },
 } satisfies Record<string, LangDict>

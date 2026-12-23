@@ -136,6 +136,8 @@ Fulcrum BCH must also be installed and synced. Until it is, the explorer runs bu
 
 **A node that is not yet reachable is not fatal either.** The explorer starts with its node address unset rather than dialing something that cannot answer, and the reactive read connects it the moment the node appears.
 
+If the explorer cannot set permissions on its disk cache, it logs a warning and starts without disk caching.
+
 **A chain the explorer has no frontend for is fatal**, and that is the one case where the start does throw: there is nothing sensible to render.
 
 ## Actions
@@ -221,7 +223,7 @@ subcontainers:
   - web-sub # frontend, nginx
   - db-sub # MariaDB, bound to 127.0.0.1
 volumes:
-  main: /backend/cache # mounted at a subpath; chmod 777 at start for the unprivileged backend
+  main: /backend/cache # the mounted subdirectory is owned by the backend user
   db: /var/lib/mysql
   # the selected node's public volume is read-only at /mnt/node-public in the package container — rpc/rpc.json only
 file_models:
