@@ -39,6 +39,7 @@ export default {
     35: 'Nodo',
     36: 'Knuth',
     37: 'BCH Explorer lee la cadena de Knuth por JSON-RPC, lo que requiere JSON-RPC activado y el modo de base de datos completo',
+    38: 'No se pudo preparar la caché en disco. El explorador funcionará sin ella.',
   },
   de_DE: {
     0: 'BCH Explorer wird gestartet',
@@ -78,6 +79,7 @@ export default {
     35: 'Knoten',
     36: 'Knuth',
     37: 'BCH Explorer liest die Chain von Knuth über JSON-RPC; dafür muss JSON-RPC aktiviert und der vollständige Datenbankmodus gesetzt sein',
+    38: 'Der Festplatten-Cache konnte nicht vorbereitet werden. Der Explorer läuft ohne ihn.',
   },
   pl_PL: {
     0: 'Uruchamianie BCH Explorer',
@@ -117,6 +119,7 @@ export default {
     35: 'Węzeł',
     36: 'Knuth',
     37: 'BCH Explorer odczytuje łańcuch z Knuth przez JSON-RPC, co wymaga włączonego JSON-RPC i pełnego trybu bazy danych',
+    38: 'Nie udało się przygotować pamięci podręcznej na dysku. Eksplorator będzie działać bez niej.',
   },
   fr_FR: {
     0: 'Démarrage de BCH Explorer',
@@ -156,5 +159,6 @@ export default {
     35: 'Nœud',
     36: 'Knuth',
     37: 'BCH Explorer lit la chaîne depuis Knuth via JSON-RPC, ce qui nécessite JSON-RPC activé et le mode de base de données complet',
+    38: "Impossible de préparer le cache sur disque. L'explorateur fonctionnera sans lui.",
   },
 } satisfies Record<string, LangDict>

@@ -18,6 +18,9 @@ import {
   webPort,
 } from './utils'
 
+const cacheMountpoint = '/backend/cache'
+const floweeHookFilename = 'flowee-require-hook.js'
+
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info(i18n('Starting BCH Explorer'))
 
@@ -60,9 +63,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
     effects,
     { imageId: 'backend' },
     sdk.Mounts.of().mountVolume({
-      volumeId: 'main',
+      volume: sdk.volumes.main,
       subpath: '/cache',
-      mountpoint: '/backend/cache',
+      mountpoint: cacheMountpoint,
       readonly: false,
     }),
     'api-sub',
@@ -104,17 +107,25 @@ export const main = sdk.setupMain(async ({ effects }) => {
   // The volume subpath is created with restrictive ownership and the backend
   // runs as a non-root user, so it cannot write `cache/tmp-cache.json` without
   // this. The directory is visible only inside this container.
-  await apiSub.execFail(
-    ['sh', '-c', 'mkdir -p /backend/cache && chmod 777 /backend/cache'],
+  const cachePermissions = await apiSub.exec(
+    ['install', '-d', '-m0700', '-o1000', '-g1000', cacheMountpoint],
     { user: 'root' },
   )
+  const diskCacheEnabled = cachePermissions.exitCode === 0
+  // Disk cache permission failures must not block startup.
+  if (!diskCacheEnabled) {
+    console.warn(
+      i18n('Cannot prepare the disk cache. Starting without it.'),
+      cachePermissions.stderr.toString().trim(),
+    )
+  }
 
   await apiSub.exec(['node', '-e', backendCompatPatch])
 
   if (node === 'flowee') {
     await FileHelper.string({
       base: sdk.volumes.main,
-      subpath: '/cache/flowee-require-hook.js',
+      subpath: `/cache/${floweeHookFilename}`,
     }).write(effects, floweeRequireHook)
   }
 
@@ -122,7 +133,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     effects,
     { imageId: 'db' },
     sdk.Mounts.of().mountVolume({
-      volumeId: 'db',
+      volume: sdk.volumes.db,
       subpath: `/${network}`,
       mountpoint: '/var/lib/mysql',
       readonly: false,
@@ -176,7 +187,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             // A NODE_OPTIONS in `env` replaces the image's heap limit.
             ...(node === 'flowee'
               ? [
-                  `export NODE_OPTIONS="$NODE_OPTIONS --require /backend/cache/flowee-require-hook.js"`,
+                  `export NODE_OPTIONS="$NODE_OPTIONS --require ${cacheMountpoint}/${floweeHookFilename}"`,
                 ]
               : []),
             `exec ./start.sh`,
@@ -190,6 +201,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             network === 'mainnet' ? 'bitcoincash' : 'bchtest',
           STARTOS_NODE: node,
           EXPLORER_INDEXING_BLOCKS_AMOUNT: '-1',
+          EXPLORER_CACHE_ENABLED: String(diskCacheEnabled),
           // An absent dependency is left absent rather than pointed at an
           // address that cannot answer; the bridge read heals when it returns.
           ...(rpcHostPort && {

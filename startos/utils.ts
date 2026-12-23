@@ -142,7 +142,7 @@ const RPC_BINDINGS: Record<
 }
 
 /**
- * The selected node's JSON-RPC bridge address (`<osIp>:<assigned port>`).
+ * The selected node's JSON-RPC bridge address (`startos.internal:<assigned port>`).
  * `null` while the node is absent — the caller then leaves the explorer's
  * `CORE_RPC_HOST` unset rather than dialing an address that cannot answer, and
  * the `.const()` heals the moment the node appears.
@@ -176,7 +176,7 @@ export const electrumBridge = (effects: T.Effects) =>
     })
     .const()
 
-/** Split a bridge address (`<ipv4>:<port>`) into the pair the explorer's env expects. */
+/** Split a bridge address (`<host>:<port>`) into the pair the explorer's env expects. */
 export const hostPort = (addr: string) => {
   const i = addr.lastIndexOf(':')
   return { host: addr.slice(0, i), port: addr.slice(i + 1) }
