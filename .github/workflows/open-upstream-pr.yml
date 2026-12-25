@@ -55,7 +55,8 @@ jobs:
             exit 1
           fi
 
-          git clone --depth 1 --branch master "https://github.com/${UPSTREAM_REPO}.git" upstream
+          # A full clone, because GitHub refuses the push below from a shallow one.
+          git clone --branch master "https://github.com/${UPSTREAM_REPO}.git" upstream
           cd upstream
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -89,7 +90,7 @@ jobs:
             exit 0
           fi
           OPEN_FOR_TAG=$(GH_TOKEN="$PR_TOKEN" gh pr list --repo "$UPSTREAM_REPO" --state open \
-            --json title,body --jq --arg v "$LATEST" \
+            --json title,body | jq --arg v "$LATEST" \
             '[.[] | select((.title + "\n" + (.body // "")) | (contains("BCH Explorer " + $v) or contains("upstream " + $v)))] | length')
           if [ "$OPEN_FOR_TAG" != "0" ]; then
             echo "An open pull request already targets BCH Explorer ${LATEST}"
@@ -108,14 +109,31 @@ jobs:
           SHIM_OUTPUT=$(SHIMS_ROOT="$PWD" node ../fork/scripts/check-shims.mjs "$LATEST" 2>&1) || SHIM_STATUS=$?
           printf '%s\n' "$SHIM_OUTPUT"
 
+          # Start9 asks for signed commits, and GitHub signs the ones it makes
+          # itself. So the branch starts at their master and the API repeats the
+          # bump on it.
           GH_TOKEN="$FORK_TOKEN" gh auth setup-git
           GH_TOKEN="$FORK_TOKEN" git push "https://github.com/${FORK_REPO}.git" \
-            "HEAD:refs/heads/${BRANCH}" --force
+            "${BEFORE}:refs/heads/${BRANCH}" --force
+          git diff --name-only "$BEFORE" HEAD | while read -r FILE; do
+            jq -n --arg path "$FILE" --rawfile text "$FILE" \
+              '{path: $path, contents: ($text | @base64)}'
+          done | jq -s --arg repo "$FORK_REPO" --arg branch "$BRANCH" \
+            --arg base "$BEFORE" --arg message "$(git log -1 --format=%s)" '{
+              query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { url } } }",
+              variables: {input: {
+                branch: {repositoryNameWithOwner: $repo, branchName: $branch},
+                expectedHeadOid: $base,
+                message: {headline: $message},
+                fileChanges: {additions: .}
+              }}
+            }' | GH_TOKEN="$FORK_TOKEN" gh api graphql --input - \
+            --jq '.data.createCommitOnBranch.commit.url'
 
           if [ "$SHIM_STATUS" = "0" ]; then
-            SHIM_NOTE="> ✅ **Shim check passed** — every backend patch in \`startos/shims.ts\` matched the \`${LATEST}\` backend image."
+            SHIM_NOTE="The shim check passes: every backend patch in \`startos/shims.ts\` matches the \`${LATEST}\` backend image."
           else
-            SHIM_NOTE="> ⚠️ **Shim check failed** — update \`startos/shims.ts\` for the \`${LATEST}\` backend image before merging.
+            SHIM_NOTE="The shim check fails, so \`startos/shims.ts\` has to be updated for the \`${LATEST}\` backend image before this can merge.
 
           \`\`\`
           ${SHIM_OUTPUT}
@@ -123,11 +141,11 @@ jobs:
           fi
 
           BODY=$(cat <<EOF_BODY
+          > 🧪 **Needs live testing** — a workflow in the BitcoinCash1 fork made this bump, and nobody has installed the package yet.
+
+          Bumps BCH Explorer to upstream ${LATEST} and the package to ${LATEST}:0. Both image tags in \`startos/manifest/index.ts\` point to the new release, and the release notes name it in all five languages.
+
           ${SHIM_NOTE}
-
-          Bumps BCH Explorer to upstream ${LATEST} and sets the package version to ${LATEST}:0. Release notes are refreshed in all five locales and both image tags in \`startos/manifest/index.ts\` are updated by the fork's \`scripts/auto-bump-pr.sh\`.
-
-          Merging this pull request starts the normal Tag and Release workflow.
           EOF_BODY
           )
           GH_TOKEN="$PR_TOKEN" gh pr create --repo "$UPSTREAM_REPO" --base master \
