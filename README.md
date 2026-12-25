@@ -232,7 +232,7 @@ startos_managed_env_vars:
   - EXPLORER_BACKEND
   - EXPLORER_NETWORK
   - CORE_RPC_* # host, port and credentials; omitted while the node is unresolved
-  - ELECTRUM_* # Fulcrum BCH's bridge address
+  - ELECTRUM_* # Fulcrum BCH's plain bridge address, not its TLS one
   - MYSQL_* / MARIADB_*
   - '*_ENABLED / ROOT_NETWORK' # frontend chain switches; only the selected chain is on
 dependencies:

@@ -154,7 +154,10 @@ export const nodeRpcBridge = (
 
 export const INDEXER_ID = 'fulcrum-bch'
 
-/** Fulcrum BCH's plaintext Electrum bridge address. */
+/**
+ * Fulcrum BCH's plaintext Electrum bridge address. Fulcrum publishes a TLS one
+ * beside it, which the backend cannot use without trusting its certificate.
+ */
 export const electrumBridge = (effects: T.Effects) =>
   sdk.host
     .getBridgeAddress(effects, {
@@ -162,6 +165,7 @@ export const electrumBridge = (effects: T.Effects) =>
       // fulcrum-bch-startos's `electrumHostId` and `electrumPort` (startos/utils.ts).
       hostId: 'main',
       internalPort: 50001,
+      ssl: false,
     })
     .const()
 
